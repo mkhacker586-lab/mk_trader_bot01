@@ -227,7 +227,7 @@ def redis_cmd(args: list):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             if isinstance(data, dict) and data.get("error"):
                 LAST_REDIS_ERROR = str(data["error"])
@@ -256,7 +256,7 @@ def redis_pipeline(commands: list):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             if isinstance(data, list):
                 LAST_REDIS_ERROR = ""
@@ -809,14 +809,7 @@ async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT
             [btn("𝐎𝐏𝐄𝐍 𝐁𝐎𝐓", "success", E_CROWN, url=f"https://t.me/{BOT_USERNAME.lstrip('@')}")],
         ])
 
-        try:
-            photos = await context.bot.get_user_profile_photos(user_id=user.id, limit=1)
-            if photos.total_count > 0:
-                await context.bot.send_photo(chat_id=LOG_CHANNEL_ID, photo=photos.photos[0][-1].file_id, caption=log_msg, reply_markup=log_kb, parse_mode="HTML")
-            else:
-                await context.bot.send_message(chat_id=LOG_CHANNEL_ID, text=log_msg, reply_markup=log_kb, parse_mode="HTML")
-        except Exception:
-            await context.bot.send_message(chat_id=LOG_CHANNEL_ID, text=log_msg, reply_markup=log_kb, parse_mode="HTML")
+        await context.bot.send_message(chat_id=LOG_CHANNEL_ID, text=log_msg, reply_markup=log_kb, parse_mode="HTML")
     except Exception as e:
         logging.error(f"Log error: {e}")
 
@@ -906,7 +899,7 @@ async def set_hook_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"?url={urllib.parse.quote(target_url, safe='')}&allowed_updates={urllib.parse.quote(allowed, safe='')}"
     )
     try:
-        with urllib.request.urlopen(api_url, timeout=10) as resp:
+        with urllib.request.urlopen(api_url, timeout=8) as resp:
             res_text = resp.read().decode("utf-8")
         await update.message.reply_text(
             f'{ce(E_CHECK_GREEN, "✅")} <b>Webhook Updated!</b>\n<b>URL:</b> <code>{html.escape(target_url)}</code>\n<b>Response:</b> <code>{html.escape(res_text)}</code>',
@@ -1121,7 +1114,7 @@ async def session_alert_command(update: Update, context: ContextTypes.DEFAULT_TY
         try:
             await context.bot.send_message(chat_id=uid, text=alert_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
             sent += 1
-            await asyncio.sleep(0.03)
+            await asyncio.sleep(0.02)
         except Exception:
             failed += 1
     await update.message.reply_text(
@@ -1169,7 +1162,7 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             else:
                 await context.bot.send_message(chat_id=uid, text=raw_text, parse_mode="HTML", disable_web_page_preview=True)
             success += 1
-            await asyncio.sleep(0.03)
+            await asyncio.sleep(0.02)
         except Exception:
             try:
                 if not reply_msg and raw_text:
@@ -1222,7 +1215,7 @@ async def send_btn_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(chat_id=uid, text=msg_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
             success += 1
-            await asyncio.sleep(0.03)
+            await asyncio.sleep(0.02)
         except Exception:
             try:
                 await context.bot.send_message(chat_id=uid, text=html.escape(msg_text), reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
@@ -1256,7 +1249,7 @@ async def forward_channel_posts(update: Update, context: ContextTypes.DEFAULT_TY
             try:
                 await context.bot.copy_message(chat_id=uid, from_chat_id=message.chat.id, message_id=message.message_id, reply_markup=message.reply_markup)
                 sent += 1
-                await asyncio.sleep(0.03)
+                await asyncio.sleep(0.02)
             except Exception as ex:
                 failed += 1
                 logging.error(f"Forward error to user {uid}: {ex}")
@@ -1379,11 +1372,7 @@ async def receive_trader_id_handler(update: Update, context: ContextTypes.DEFAUL
         [btn("𝐎𝐏𝐄𝐍 𝐓𝐇𝐄 𝐁𝐎𝐓", "success", E_CROWN, url=f"https://t.me/{BOT_USERNAME.lstrip('@')}")],
     ])
     try:
-        photos = await context.bot.get_user_profile_photos(user_id=user.id, limit=1)
-        if photos.total_count > 0:
-            await context.bot.send_photo(chat_id=VERIFY_CHANNEL_ID, photo=photos.photos[0][-1].file_id, caption=verify_channel_msg, reply_markup=admin_kb, parse_mode="HTML")
-        else:
-            await context.bot.send_message(chat_id=VERIFY_CHANNEL_ID, text=verify_channel_msg, reply_markup=admin_kb, parse_mode="HTML")
+        await context.bot.send_message(chat_id=VERIFY_CHANNEL_ID, text=verify_channel_msg, reply_markup=admin_kb, parse_mode="HTML")
     except Exception as e:
         logging.error(f"Verify channel send error: {e}")
 
@@ -1450,17 +1439,6 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
         )
 
     elif data == "otc_live":
-        loading_msg = await context.bot.send_message(
-            chat_id=chat_id,
-            text=f'{ce(E_SWIRL_BLUE, "🔄")} 𝐀𝐧𝐚𝐥𝐲𝐳𝐢𝐧𝐠 𝐎𝐓𝐂 𝐌𝐚𝐫𝐤𝐞𝐭 𝐓𝐫𝐞𝐧𝐝𝐬 & 𝐏𝐫𝐢𝐜𝐞 𝐀𝐜𝐭𝐢𝐨𝐧... <b>Please Wait</b> {ce(E_STOPWATCH, "⏱")}',
-            parse_mode="HTML"
-        )
-        await asyncio.sleep(1)
-        try:
-            await context.bot.delete_message(chat_id=chat_id, message_id=loading_msg.message_id)
-        except Exception:
-            pass
-
         sig = analyze_market_setup("otc")
         acc = get_accuracy_summary()
         bars_ico = ce(E_BTN_OTC_BARS, "📊")
@@ -1488,17 +1466,6 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
         await context.bot.send_message(chat_id=chat_id, text=resp_text, reply_markup=kb, parse_mode="HTML")
 
     elif data == "analysis_signals":
-        loading_msg = await context.bot.send_message(
-            chat_id=chat_id,
-            text=f'{ce(E_SWIRL_BLUE, "🔄")} 𝐀𝐧𝐚𝐥𝐲𝐳𝐢𝐧𝐠 𝐌𝐚𝐫𝐤𝐞𝐭 𝐓𝐫𝐞𝐧𝐝𝐬 & 𝐏𝐫𝐢𝐜𝐞 𝐀𝐜𝐭𝐢𝐨𝐧... <b>Please Wait</b> {ce(E_STOPWATCH, "⏱")}',
-            parse_mode="HTML"
-        )
-        await asyncio.sleep(1)
-        try:
-            await context.bot.delete_message(chat_id=chat_id, message_id=loading_msg.message_id)
-        except Exception:
-            pass
-
         sig = analyze_market_setup("analysis")
         acc = get_accuracy_summary()
 
@@ -1524,17 +1491,6 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
         await context.bot.send_message(chat_id=chat_id, text=resp_text, reply_markup=kb, parse_mode="HTML")
 
     elif data == "future_signals":
-        loading_msg = await context.bot.send_message(
-            chat_id=chat_id,
-            text=f'{ce(E_SWIRL_BLUE, "🔄")} 𝐆𝐞𝐧𝐞𝐫𝐚𝐭𝐢𝐧𝐠 𝐅𝐮𝐭𝐮𝐫𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐒𝐜𝐡𝐞𝐝𝐮𝐥𝐞... <b>Please Wait</b> {ce(E_STOPWATCH, "⏱")}',
-            parse_mode="HTML"
-        )
-        await asyncio.sleep(1)
-        try:
-            await context.bot.delete_message(chat_id=chat_id, message_id=loading_msg.message_id)
-        except Exception:
-            pass
-
         now_pkt = get_pkt_now()
         offsets = [5, 15, 25, 35, 45, 55, 65, 75]
         picked = random.sample(FUTURE_ASSETS_POOL, k=8)
@@ -1951,7 +1907,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
         feedback_text = (
             f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
             f'{result_title}\n\n'
-            f'{ce(E_CHECK_GREEN, "✅")} 𝐅𝐄𝐄𝐃𝐁𝐀𝐂𝐊 𝐑𝐄𝐂𝐄𝐈𝐕𝐄𝐃 𝐒𝐔𝐂𝐂𝐄𝐒𝐅𝐔𝐋𝐋𝐘!\n'
+            f'{ce(E_CHECK_GREEN, "✅")} 𝐅𝐄𝐄𝐃𝐁𝐀𝐂𝐊 𝐑𝐄𝐂𝐄𝐈𝐕𝐄𝐃 𝐒𝐔𝐂𝐂𝐄𝐒𝐒𝐅𝐔𝐋𝐋𝐘!\n'
             f'<b>Updated Accuracy:</b> <b>{acc["win_rate"]}% ({acc["wins"]}W / {acc["losses"]}L)</b>\n'
             f'<b>Thank you for helping us track signal accuracy and improve community performance.</b>'
         )
@@ -1976,64 +1932,42 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
 
 
 # =====================================================================
-# 🚀 VERCEL SERVERLESS WEBHOOK HANDLER (CACHED APP + SAFE ASYNC RUN)
+# 🚀 VERCEL SERVERLESS WEBHOOK HANDLER (FRESH LOOP PER REQUEST)
 # =====================================================================
-_BOT_APP: Application = None
-_BOT_APP_INITIALIZED: bool = False
-
-
-def _get_bot_app() -> Application:
-    global _BOT_APP
-    if _BOT_APP is None:
-        app = Application.builder().token(TELEGRAM_BOT_TOKEN).updater(None).build()
-        app.add_handler(ChatJoinRequestHandler(handle_join_request))
-        app.add_handler(CommandHandler("start", start_command))
-        app.add_handler(CommandHandler("set_hook", set_hook_command))
-        app.add_handler(CommandHandler("channel", channel_command))
-        app.add_handler(CommandHandler("signals", signals_command))
-        app.add_handler(CommandHandler("vip", vip_command))
-        app.add_handler(CommandHandler("contact", contact_command))
-        app.add_handler(CommandHandler("calc", calc_command))
-        app.add_handler(CommandHandler("approve", approve_command))
-        app.add_handler(CommandHandler("reject", reject_command))
-        app.add_handler(CommandHandler("session_alert", session_alert_command))
-        app.add_handler(CommandHandler("stats", stats_command))
-        app.add_handler(CommandHandler("broadcast", broadcast_command))
-        app.add_handler(CommandHandler("send_btn", send_btn_command))
-        app.add_handler(CallbackQueryHandler(verify_id_choose_handler, pattern="^verify_id_choose$"))
-        app.add_handler(CallbackQueryHandler(verify_id_start_handler, pattern="^verify_id_(vip|compound|tournament|all)$"))
-        app.add_handler(CallbackQueryHandler(button_callback_handler))
-        app.add_handler(
-            MessageHandler(
-                filters.UpdateType.CHANNEL_POST | filters.UpdateType.EDITED_CHANNEL_POST,
-                forward_channel_posts
-            )
+def _build_fresh_app() -> Application:
+    app = Application.builder().token(TELEGRAM_BOT_TOKEN).updater(None).build()
+    app.add_handler(ChatJoinRequestHandler(handle_join_request))
+    app.add_handler(CommandHandler("start", start_command))
+    app.add_handler(CommandHandler("set_hook", set_hook_command))
+    app.add_handler(CommandHandler("channel", channel_command))
+    app.add_handler(CommandHandler("signals", signals_command))
+    app.add_handler(CommandHandler("vip", vip_command))
+    app.add_handler(CommandHandler("contact", contact_command))
+    app.add_handler(CommandHandler("calc", calc_command))
+    app.add_handler(CommandHandler("approve", approve_command))
+    app.add_handler(CommandHandler("reject", reject_command))
+    app.add_handler(CommandHandler("session_alert", session_alert_command))
+    app.add_handler(CommandHandler("stats", stats_command))
+    app.add_handler(CommandHandler("broadcast", broadcast_command))
+    app.add_handler(CommandHandler("send_btn", send_btn_command))
+    app.add_handler(CallbackQueryHandler(verify_id_choose_handler, pattern="^verify_id_choose$"))
+    app.add_handler(CallbackQueryHandler(verify_id_start_handler, pattern="^verify_id_(vip|compound|tournament|all)$"))
+    app.add_handler(CallbackQueryHandler(button_callback_handler))
+    app.add_handler(
+        MessageHandler(
+            filters.UpdateType.CHANNEL_POST | filters.UpdateType.EDITED_CHANNEL_POST,
+            forward_channel_posts
         )
-        app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_trader_id_handler))
-        _BOT_APP = app
-    return _BOT_APP
+    )
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_trader_id_handler))
+    return app
 
 
 async def _process_telegram_update(json_data: dict):
-    global _BOT_APP_INITIALIZED
-    app = _get_bot_app()
-    if not _BOT_APP_INITIALIZED:
-        await app.initialize()
-        _BOT_APP_INITIALIZED = True
-    update = Update.de_json(json_data, app.bot)
-    await app.process_update(update)
-
-
-def _run_coro(coro):
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_closed():
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-    except RuntimeError:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-    return loop.run_until_complete(coro)
+    app = _build_fresh_app()
+    async with app:
+        update = Update.de_json(json_data, app.bot)
+        await app.process_update(update)
 
 
 class handler(BaseHTTPRequestHandler):
@@ -2042,7 +1976,7 @@ class handler(BaseHTTPRequestHandler):
         post_data = self.rfile.read(content_length)
         try:
             json_data = json.loads(post_data.decode('utf-8'))
-            _run_coro(_process_telegram_update(json_data))
+            asyncio.run(_process_telegram_update(json_data))
             self.send_response(200)
             self.end_headers()
             self.wfile.write(b'OK')
