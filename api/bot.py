@@ -45,10 +45,27 @@ def _clean_webhook_url(raw_url: str) -> str:
     return cleaned
 
 
+def to_bold_serif(text: str) -> str:
+    mapping = {
+        "0": "𝟎", "1": "𝟏", "2": "𝟐", "3": "𝟑", "4": "𝟒",
+        "5": "𝟓", "6": "𝟔", "7": "𝟕", "8": "𝟖", "9": "𝟗",
+        "A": "𝐀", "B": "𝐁", "C": "𝐂", "D": "𝐃", "E": "𝐄", "F": "𝐅", "G": "𝐆",
+        "H": "𝐇", "I": "𝐈", "J": "𝐉", "K": "𝐊", "L": "𝐋", "M": "𝐌", "N": "𝐍",
+        "O": "𝐎", "P": "𝐏", "Q": "𝐐", "R": "𝐑", "S": "𝐒", "T": "𝐓", "U": "𝐔",
+        "V": "𝐕", "W": "𝐖", "X": "𝐗", "Y": "𝐘", "Z": "𝐙",
+        "a": "𝐚", "b": "𝐛", "c": "𝐜", "d": "𝐝", "e": "𝐞", "f": "𝐟", "g": "𝐠",
+        "h": "𝐡", "i": "𝐢", "j": "𝐣", "k": "𝐤", "l": "𝐥", "m": "𝐦", "n": "𝐧",
+        "o": "𝐨", "p": "𝐩", "q": "𝐪", "r": "𝐫", "s": "𝐬", "t": "𝐭", "u": "𝐮",
+        "v": "𝐯", "w": "𝐰", "x": "𝐱", "y": "𝐲", "z": "𝐳",
+    }
+    return "".join(mapping.get(ch, ch) for ch in str(text))
+
+
 # ==========================================
 # ⚙ ADMIN & BOT SETTINGS (𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓):
 # ==========================================
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "8675031763:AAEsL37hYCs0hMcRdbKzMtqgzyK0AIU6_Bw").strip()
+BRAND_NAME = "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑"
 BOT_NAME = "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓"
 BOT_USERNAME = "@MK_TRADER01_BOT"
 BOT_KEY_PREFIX = os.environ.get("BOT_KEY_PREFIX", "mk_trader01_bot").strip()
@@ -65,7 +82,6 @@ ADMIN_USER_ID = _env_int("ADMIN_USER_ID", 7588675873)
 OTHER_BOT_LINK = "https://t.me/MK_TRADER_OFFICIAL_BOT?start=start"
 PHOTO_URL = "https://i.postimg.cc/4nRdvZ79/file-00000000f56082118b205bedf79869e1.png"
 
-# Requested Access Channel Links
 VIP_GROUP_LINK = "https://t.me/+sNwS3c-9Uqg4NTlk"
 COMPOUND_GROUP_LINK = "https://t.me/+_IJyr3uY2xU5ZTFk"
 TOURNAMENT_GROUP_LINK = "https://t.me/+tYB-2hP6JBRmZDc0"
@@ -98,13 +114,11 @@ ACCESS_TARGETS = {
     },
 }
 
-# Upstash Redis Settings (Vercel Environment Variables mein set karein)
 UPSTASH_REDIS_REST_URL = _clean_webhook_url(os.environ.get("UPSTASH_REDIS_REST_URL", "")).rstrip("/")
 UPSTASH_REDIS_REST_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip().strip('"').strip("'")
 LAST_REDIS_ERROR = ""
 # ==========================================
 
-# Custom Emoji IDs
 E_CHECK_BLUE = "5208727996315220567"
 E_LIGHTNING = "5456140674028019486"
 E_SIREN_ALERT = "5314504236132747481"
@@ -136,7 +150,6 @@ E_SOON_BADGE = "5440621591387980068"
 E_SWIRL_BLUE = "5188481279963715781"
 E_CHECK_GREEN = "5206607081334906820"
 
-# Updated IDs from latest screenshots
 E_BTN_OTC_BARS = "5231200819986047254"
 E_BTN_SESSION_CAL = "5413879192267805083"
 E_BTN_RULES_PIN = "5397782960512444700"
@@ -166,7 +179,6 @@ E_LOCK_BLUE = "5296369303661067030"
 
 WAITING_FOR_TRADER_ID = 1
 
-# Shared Saved Users Key (so both bots save users in one shared set) + Isolated Bot Keys
 SHARED_USERS_SET_KEY = f"{SHARED_KEY_PREFIX}:users_set"
 JOIN_COUNTER_KEY = f"{BOT_KEY_PREFIX}:join_counter"
 START_COUNTER_KEY = f"{BOT_KEY_PREFIX}:start_counter"
@@ -181,7 +193,6 @@ VERIFIED_USERS_HASH_KEY = f"{BOT_KEY_PREFIX}:verified_traders"
 CHANNEL_POST_COUNTER_KEY = f"{BOT_KEY_PREFIX}:channel_posts_sent"
 PROCESSED_POSTS_SET_KEY = f"{BOT_KEY_PREFIX}:processed_channel_posts"
 
-# Isolated Fallback /tmp paths per Bot
 JOIN_COUNTER_FILE = f"/tmp/join_counter_{BOT_KEY_PREFIX}.txt"
 START_COUNTER_FILE = f"/tmp/start_counter_{BOT_KEY_PREFIX}.txt"
 USERS_DB_FILE = f"/tmp/users_db_{SHARED_KEY_PREFIX}.json"
@@ -518,17 +529,19 @@ def build_stats_message(st: dict) -> str:
     redis_ok = redis_enabled()
     storage_mode = "Upstash Redis (Permanent)" if redis_ok else "Temporary (/tmp)"
     err_line = f'\n{ce(E_WARN_TRIANGLE, "⚠️")} <b>Error:</b> <code>{html.escape(LAST_REDIS_ERROR)}</code>' if LAST_REDIS_ERROR else ""
+    day_fmt = to_bold_serif(f"{st['day_str']} PKT")
+    month_fmt = to_bold_serif(st["month_str"])
 
     return (
         f'{ce(E_SHOOTING_STAR, "📊")} 𝐁𝐎𝐓 𝐒𝐓𝐀𝐓𝐈𝐒𝐓𝐈𝐂𝐒 & 𝐀𝐍𝐀𝐋𝐘𝐓𝐈𝐂𝐒 {ce(E_SHOOTING_STAR, "📊")}\n\n'
         f'{ce(E_DIAMOND, "💎")} 𝐏𝐄𝐑𝐌𝐀𝐍𝐄𝐍𝐓 𝐃𝐀𝐓𝐀𝐁𝐀𝐒𝐄\n'
-        f'{ce(E_PEOPLE_GROUP, "👥")} <b>Saved Users (Shared):</b> <code>{st["total_users"]}</code>\n'
+        f'{ce(E_PEOPLE_GROUP, "👥")} <b>Saved Users (Permanent):</b> <code>{st["total_users"]}</code>\n'
         f'{ce(E_LIGHTNING, "⚡")} <b>Total /start Users:</b> <code>{st["start_unique_users"]}</code>\n'
         f'{ce(E_TARGET_RING, "🎯")} <b>Total Join Users:</b> <code>{st["join_unique_users"]}</code>\n'
         f'{ce(E_BELL_GOLD, "🔔")} <b>Active Alerts Users:</b> <code>{st["alerts_active_users"]}</code>\n\n'
-        f'{ce(E_BTN_SESSION_CAL, "📅")} 𝐃𝐀𝐈𝐋𝐘 ({html.escape(str(st["day_str"]))} 𝐏𝐊𝐓)\n'
+        f'{ce(E_BTN_SESSION_CAL, "📅")} 𝐃𝐀𝐈𝐋𝐘 ({html.escape(day_fmt)})\n'
         f'• <b>/start:</b> <code>{st["start_daily"]}</code>  |  <b>Join Requests:</b> <code>{st["join_daily"]}</code>\n\n'
-        f'{ce(E_SHOOTING_STAR, "🗓")} 𝐌𝐎𝐍𝐓𝐇𝐋𝐘 ({html.escape(str(st["month_str"]))})\n'
+        f'{ce(E_SHOOTING_STAR, "🗓")} 𝐌𝐎𝐍𝐓𝐇𝐋𝐘 ({html.escape(month_fmt)})\n'
         f'• <b>/start:</b> <code>{st["start_monthly"]}</code>  |  <b>Join Requests:</b> <code>{st["join_monthly"]}</code>\n\n'
         f'{ce(E_TROPHY_CUP, "🏆")} 𝐋𝐈𝐅𝐄𝐓𝐈𝐌𝐄 (𝐀𝐋𝐋-𝐓𝐈𝐌𝐄)\n'
         f'• <b>/start:</b> <code>{st["start_lifetime"]}</code>  |  <b>Join Requests:</b> <code>{st["join_lifetime"]}</code>\n'
@@ -842,13 +855,13 @@ def get_user_display_name(update: Update) -> str:
             return full_name
         if user.username:
             return f"@{user.username}"
-    return "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑"
+    return BRAND_NAME
 
 
 def build_welcome_message(user_display: str) -> str:
     safe_user = html.escape(user_display)
     return (
-        f'{ce(E_START_CROWN, "👑")} {BOT_NAME} {ce(E_START_CROWN, "👑")}\n\n'
+        f'{ce(E_START_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_START_CROWN, "👑")}\n\n'
         f'{ce(E_START_MOON, "🌕")} 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐁𝐀𝐂𝐊, {safe_user}!\n\n'
         f'{ce(E_START_GLOBE, "🌐")} 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎 𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐇𝐔𝐁 {ce(E_START_TROPHY, "🍷")}\n\n'
         f'{ce(E_START_STATS, "📊")} 𝐀𝐜𝐜𝐞𝐬𝐬 𝐓𝐫𝐚𝐝𝐢𝐧𝐠 𝐒𝐢𝐠𝐧𝐚𝐥𝐬, 𝐌𝐚𝐫𝐤𝐞𝐭 𝐀𝐧𝐚𝐥𝐲𝐬𝐢𝐬, 𝐀𝐜𝐜𝐨𝐮𝐧𝐭 𝐆𝐮𝐢𝐝𝐞𝐬, 𝐕𝐈𝐏 𝐀𝐜𝐜𝐞𝐬𝐬, 𝐚𝐧𝐝 𝐁𝐨𝐭 𝐅𝐞𝐚𝐭𝐮𝐫𝐞𝐬 — 𝐀𝐥𝐥 𝐈𝐧 𝐎𝐧𝐞 𝐏𝐥𝐚𝐜𝐞.\n\n'
@@ -862,9 +875,6 @@ def build_welcome_message(user_display: str) -> str:
     )
 
 
-# ==========================================
-# 🌟 LIVE CUSTOM EMOJI DATA LOG FUNCTION (WITH CHAT + OPEN BOT BUTTONS)
-# ==========================================
 async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT_TYPE, source_action: str):
     try:
         user = update.effective_user if update and update.effective_user else getattr(update.chat_join_request, 'from_user', None)
@@ -898,7 +908,7 @@ async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT
             f'{ce(E_FOUR_STARS, "⭐")} 𝐍𝐄𝐖 𝐔𝐒𝐄𝐑 𝐃𝐀𝐓𝐀 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃 {ce(E_FOUR_STARS, "⭐")}\n'
             f'━━━━━━•❅•°•❈•°•❅•━━━━━━\n'
             f'{ce(E_BOT_ICON, "🤖")} 𝐁𝐨𝐭 𝐍𝐚𝐦𝐞: {html.escape(str(BOT_NAME))}\n'
-            f'{ce(E_CROWN, "👑")} 𝐁𝐫𝐚𝐧𝐝: 𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑\n'
+            f'{ce(E_CROWN, "👑")} 𝐁𝐫𝐚𝐧𝐝: {html.escape(str(BRAND_NAME))}\n'
             f'{ce(E_LOCK_BLUE, "🆔")} 𝐔𝐬𝐞𝐫 𝐈𝐃: <code>{user_id}</code>\n'
             f'{ce(E_PEOPLE_GROUP, "🕵🏻‍♂️")} 𝐔𝐬𝐞𝐫𝐧𝐚𝐦𝐞: {html.escape(str(username))}\n'
             f'{ce(E_FOUR_STARS, "📛")} 𝐍𝐚𝐦𝐞: {html.escape(str(full_name))}\n'
@@ -948,9 +958,6 @@ async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT
         logging.error(f"Log error: {e}")
 
 
-# ==========================================
-# 📌 MAIN MENU BUTTONS (EXACT SCREENSHOT LAYOUT)
-# ==========================================
 def main_menu_keyboard():
     keyboard = [
         [
@@ -1011,9 +1018,6 @@ def main_menu_keyboard():
     return InlineKeyboardMarkup(keyboard)
 
 
-# ==========================================
-# 🎯 JOIN REQUEST HANDLER (10,000% PROFIT BOOST POST + USER NAME + TARGET BUTTONS)
-# ==========================================
 async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     req = update.chat_join_request
     if not req:
@@ -1028,19 +1032,19 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
     dm_ico = ce(E_DIAMOND, "💎")
 
     pending_msg = (
-        f'{dm_ico} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐑𝐎𝐅𝐈𝐓 𝐁𝐎𝐎𝐒𝐓 — 𝐕𝐈𝐏 𝐄𝐍𝐓𝐑𝐘 𝐎𝐏𝐄𝐍 𝐍𝐎𝐖! {dm_ico}\n\n'
-        f'{ce(E_CHAT_BUBBLE, "💬")} 𝐇𝐞𝐲 𝐓𝐡𝐞𝐫𝐞, {safe_user}!\n'
-        f'{ce(E_CROWN, "👑")} 𝐖𝐞𝐥𝐜𝐨𝐦𝐞 𝐓𝐨 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 {ce(E_HEART_RED, "❤️")}\n\n'
-        f'{ce(E_LIGHTNING, "⚡")} 𝐖𝐇𝐀𝐓 𝐘𝐎𝐔 𝐆𝐄𝐓 𝐈𝐍𝐒𝐈𝐃𝐄 𝐕𝐈𝐏:\n'
-        f'{ce(E_CHECK_GREEN, "✅")} 𝟏𝟎 𝐅𝐫𝐞𝐞 𝐐𝐮𝐨𝐭𝐞𝐱 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐓𝐨 𝐒𝐭𝐚𝐫𝐭 {ce(E_SHOOTING_STAR, "🌟")}\n'
-        f'{ce(E_FOUR_STARS, "✨")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐫𝐨𝐟𝐢𝐭 𝐏𝐮𝐬𝐡 & 𝐍𝐨𝐧-𝐒𝐭𝐨𝐩 𝐒𝐮𝐫𝐞𝐬𝐡𝐨𝐭𝐬 {dm_ico}\n'
-        f'{ce(E_SHIELD_BLUE, "🛡️")} 𝐒𝐦𝐚𝐫𝐭 𝐑𝐢𝐬𝐤 𝐂𝐨𝐧𝐭𝐫𝐨𝐥 & 𝐒𝐭𝐞𝐩-𝐁𝐲-𝐒𝐭𝐞𝐩 𝐑𝐞𝐜𝐨𝐯𝐞𝐫𝐲 {ce(E_FOUR_STARS, "✨")}\n'
-        f'{ce(E_MEDAL_RIBBON, "🏅")} 𝐋𝐢𝐯𝐞 𝐒𝐞𝐬𝐬𝐢𝐨𝐧 𝐃𝐢𝐬𝐜𝐢𝐩𝐥𝐢𝐧𝐞 & 𝐒𝐡𝐚𝐫𝐩 𝐄𝐧𝐭𝐫𝐢𝐞𝐬 {ce(E_TARGET_RING, "🎯")}\n'
-        f'{ce(E_CROWN, "👑")} 𝐃𝐢𝐫𝐞𝐜𝐭 𝐀𝐜𝐜𝐞𝐬𝐬 𝐓𝐨 𝐄𝐥𝐢𝐭𝐞 𝐕𝐈𝐏 𝐒𝐞𝐬𝐬𝐢𝐨𝐧𝐬 {dm_ico}\n\n'
-        f'{ce(E_SIREN_RED, "🚨")} 𝐋𝐢𝐦𝐢𝐭𝐞𝐝 𝐒𝐩𝐨𝐭𝐬 — 𝐉𝐨𝐢𝐧 𝐍𝐨𝐰 & 𝐓𝐮𝐫𝐧 𝐎𝐧 𝐀𝐥𝐞𝐫𝐭𝐬 𝐁𝐞𝐟𝐨𝐫𝐞 𝐓𝐡𝐞 𝐍𝐞𝐱𝐭 𝐖𝐚𝐯𝐞! {ce(E_LIGHTNING, "⚡")}\n\n'
-        f'{ce(E_LINK_CHAIN, "🔗")} 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐂𝐇𝐀𝐍𝐍𝐄𝐋:\n'
+        f'{ce(E_LIGHTNING, "⚡")} 𝟏𝟎,𝟎𝟎𝟎% 𝐀𝐂𝐂𝐎𝐔𝐍𝐓 𝐆𝐑𝐎𝐖𝐓𝐇 — 𝐕𝐈𝐏 𝐆𝐀𝐓𝐄𝐒 𝐔𝐍𝐋𝐎𝐂𝐊𝐄𝐃 {ce(E_LIGHTNING, "⚡")}\n\n'
+        f'{ce(E_CHAT_BUBBLE, "💬")} 𝐖𝐚𝐤𝐞 𝐔𝐩, {safe_user}!\n'
+        f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 — 𝐖𝐡𝐞𝐫𝐞 𝐒𝐦𝐚𝐥𝐥 𝐁𝐚𝐥𝐚𝐧𝐜𝐞𝐬 𝐅𝐥𝐢𝐩 𝐁𝐢𝐠 {ce(E_HEART_RED, "❤️")}\n\n'
+        f'{ce(E_FIRE, "🔥")} 𝐈𝐍𝐒𝐈𝐃𝐄 𝐓𝐇𝐄 𝐈𝐍𝐍𝐄𝐑 𝐂𝐈𝐑𝐂𝐋𝐄:\n'
+        f'{ce(E_CHECK_GREEN, "✅")} 𝟏𝟎 𝐅𝐫𝐞𝐞 𝐐𝐮𝐨𝐭𝐞𝐱 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐓𝐨 𝐓𝐞𝐬𝐭 𝐓𝐡𝐞 𝐅𝐢𝐫𝐞𝐩𝐨𝐰𝐞𝐫 {ce(E_SHOOTING_STAR, "🌟")}\n'
+        f'{ce(E_FOUR_STARS, "✨")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐫𝐨𝐟𝐢𝐭 𝐏𝐮𝐬𝐡 & 𝐁𝐚𝐜𝐤-𝐓𝐨-𝐁𝐚𝐜𝐤 𝐒𝐮𝐫𝐞𝐬𝐡𝐨𝐭𝐬 {dm_ico}\n'
+        f'{ce(E_SHIELD_BLUE, "🛡️")} 𝐀𝐫𝐦𝐨𝐫𝐞𝐝 𝐑𝐢𝐬𝐤 𝐆𝐮𝐚𝐫𝐝 & 𝐅𝐚𝐬𝐭 𝐑𝐞𝐜𝐨𝐯𝐞𝐫𝐲 𝐌𝐨𝐯𝐞𝐬 {ce(E_FOUR_STARS, "✨")}\n'
+        f'{ce(E_MEDAL_RIBBON, "🏅")} 𝐋𝐢𝐯𝐞 𝐇𝐢𝐠𝐡-𝐒𝐩𝐞𝐞𝐝 𝐒𝐞𝐬𝐬𝐢𝐨𝐧𝐬 & 𝐑𝐚𝐳𝐨𝐫 𝐄𝐧𝐭𝐫𝐢𝐞𝐬 {ce(E_TARGET_RING, "🎯")}\n'
+        f'{ce(E_CROWN, "👑")} 𝐔𝐧𝐥𝐨𝐜𝐤𝐞𝐝 𝐕𝐈𝐏 𝐖𝐚𝐯𝐞𝐬 𝐁𝐞𝐟𝐨𝐫𝐞 𝐓𝐡𝐞 𝐂𝐫𝐨𝐰𝐝 𝐂𝐚𝐭𝐜𝐡𝐞𝐬 𝐔𝐩 {dm_ico}\n\n'
+        f'{ce(E_SIREN_RED, "🚨")} 𝐎𝐍𝐋𝐘 𝐀 𝐅𝐄𝐖 𝐕𝐈𝐏 𝐒𝐋𝐎𝐓𝐒 𝐋𝐄𝐅𝐓 — 𝐒𝐍𝐀𝐏 𝐘𝐎𝐔𝐑 𝐒𝐏𝐎𝐓 & 𝐏𝐈𝐍 𝐓𝐇𝐄 𝐂𝐇𝐀𝐍𝐍𝐄𝐋 𝐍𝐎𝐖! {ce(E_LIGHTNING, "⚡")}\n\n'
+        f'{ce(E_LINK_CHAIN, "🔗")} 𝐄𝐍𝐓𝐄𝐑 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐂𝐇𝐀𝐍𝐍𝐄𝐋:\n'
         f'{CHANNEL_LINK}\n\n'
-        f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 | 𝐄𝐋𝐈𝐓𝐄 𝐙𝐎𝐍𝐄 {ce(E_LIGHTNING, "⚡")}'
+        f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 | 𝐏𝐑𝐎𝐅𝐈𝐓 𝐎𝐕𝐄𝐑 𝐍𝐎𝐈𝐒𝐄 {ce(E_LIGHTNING, "⚡")}'
     )
 
     kb = InlineKeyboardMarkup([
@@ -1069,7 +1073,6 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
         logging.error(f"Join request message error: {e}")
 
 
-# Start Command Handler
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user:
         save_user_permanent(update.effective_user, "start")
@@ -1080,7 +1083,6 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(welcome_text, reply_markup=main_menu_keyboard(), parse_mode="HTML", disable_web_page_preview=True)
 
 
-# Admin Webhook Setup Command (/set_hook)
 async def set_hook_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or user.id != ADMIN_USER_ID:
@@ -1091,28 +1093,35 @@ async def set_hook_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not (target_url.startswith("https://") or target_url.startswith("http://")):
         target_url = _clean_webhook_url(WEBHOOK_URL)
 
-    allowed = json.dumps(["message", "callback_query", "chat_join_request", "channel_post", "edited_channel_post"])
-    api_url = (
-        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/setWebhook"
-        f"?url={urllib.parse.quote(target_url, safe='')}&allowed_updates={urllib.parse.quote(allowed, safe='')}"
+    allowed_updates = ["message", "callback_query", "chat_join_request", "channel_post", "edited_channel_post"]
+
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            ok = await context.bot.set_webhook(
+                url=target_url,
+                allowed_updates=allowed_updates,
+                read_timeout=15,
+                write_timeout=15,
+                connect_timeout=15,
+            )
+            await update.message.reply_text(
+                f'{ce(E_CHECK_GREEN, "✅")} <b>Webhook Updated!</b> (Attempt {attempt})\n'
+                f'<b>URL:</b> <code>{html.escape(target_url)}</code>\n'
+                f'<b>Result:</b> <code>{html.escape(str(ok))}</code>',
+                parse_mode="HTML"
+            )
+            return
+        except Exception as e:
+            last_err = e
+            await asyncio.sleep(0.5)
+
+    await update.message.reply_text(
+        f'{ce(E_WARN_TRIANGLE, "❌")} <b>Webhook Error:</b> <code>{html.escape(str(last_err))}</code>',
+        parse_mode="HTML"
     )
-    try:
-        with urllib.request.urlopen(api_url, timeout=10) as resp:
-            res_text = resp.read().decode("utf-8")
-        await update.message.reply_text(
-            f'{ce(E_CHECK_GREEN, "✅")} <b>Webhook Updated!</b>\n'
-            f'<b>URL:</b> <code>{html.escape(target_url)}</code>\n'
-            f'<b>Response:</b> <code>{html.escape(res_text)}</code>',
-            parse_mode="HTML"
-        )
-    except Exception as e:
-        await update.message.reply_text(
-            f'{ce(E_WARN_TRIANGLE, "❌")} <b>Webhook Error:</b> <code>{html.escape(str(e))}</code>',
-            parse_mode="HTML"
-        )
 
 
-# Channel Command Handler (/channel)
 async def channel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user:
         save_user_permanent(update.effective_user, "interaction")
@@ -1130,7 +1139,6 @@ async def channel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(resp_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
 
-# Signals Command Handler (/signals)
 async def signals_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user:
         save_user_permanent(update.effective_user, "interaction")
@@ -1154,7 +1162,6 @@ async def signals_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(resp_text, reply_markup=kb, parse_mode="HTML")
 
 
-# VIP Command Handler (/vip)
 async def vip_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user:
         save_user_permanent(update.effective_user, "interaction")
@@ -1176,7 +1183,6 @@ async def vip_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(resp_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
 
-# Contact Owner Command Handler (/contact)
 async def contact_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user:
         save_user_permanent(update.effective_user, "interaction")
@@ -1194,7 +1200,6 @@ async def contact_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(contact_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
 
-# Custom Compounding Command (/calc <amount> <payout>)
 async def calc_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user:
         save_user_permanent(update.effective_user, "interaction")
@@ -1224,7 +1229,6 @@ async def calc_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(text, reply_markup=kb, parse_mode="HTML")
 
 
-# Admin Approve Trader ID Command (/approve <user_id>)
 async def approve_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or user.id != ADMIN_USER_ID:
@@ -1272,7 +1276,6 @@ async def approve_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
-# Admin Reject Trader ID Command (/reject <user_id> [reason])
 async def reject_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or user.id != ADMIN_USER_ID:
@@ -1310,7 +1313,6 @@ async def reject_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
-# Admin Session Alert Command (/session_alert <session title>)
 async def session_alert_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or user.id != ADMIN_USER_ID:
@@ -1356,7 +1358,6 @@ async def session_alert_command(update: Update, context: ContextTypes.DEFAULT_TY
     )
 
 
-# Admin Stats Command (/stats) - Daily, Monthly & Lifetime
 async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or user.id != ADMIN_USER_ID:
@@ -1368,7 +1369,6 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(stats_text, reply_markup=_stats_refresh_keyboard(), parse_mode="HTML")
 
 
-# Admin Broadcast Command (/broadcast <message> or reply to a message with /broadcast)
 async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or user.id != ADMIN_USER_ID:
@@ -1438,7 +1438,6 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-# Admin Custom Button Broadcast Command
 async def send_btn_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or user.id != ADMIN_USER_ID:
@@ -1518,7 +1517,6 @@ async def send_btn_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-# Automatic Forwarder from Broadcast Channel to ALL Saved Users Forever
 async def forward_channel_posts(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         message = update.channel_post
@@ -1571,7 +1569,6 @@ async def forward_channel_posts(update: Update, context: ContextTypes.DEFAULT_TY
         logging.error(f"Channel forward handler error: {e}")
 
 
-# Trader ID Choice Menu
 async def verify_id_choose_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
@@ -1599,7 +1596,6 @@ async def verify_id_choose_handler(update: Update, context: ContextTypes.DEFAULT
     )
 
 
-# Trader ID Verification Flow via Specific Target Button
 async def verify_id_start_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
@@ -1732,9 +1728,6 @@ async def global_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         await receive_trader_id_handler(update, context)
 
 
-# ==========================================
-# 📄 BUTTON CALLBACK HANDLER
-# ==========================================
 async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
@@ -2003,7 +1996,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_TARGET_RING, "🎯")} 𝐏𝐄𝐑𝐒𝐎𝐍𝐀𝐋𝐈𝐙𝐄𝐃 𝐒𝐄𝐒𝐒𝐈𝐎𝐍 𝐏𝐋𝐀𝐍\n<b>Sessions arranged according to your availability and learning requirements.</b>\n\n'
             f'{ce(E_MEDAL_RIBBON, "🧠")} 𝐃𝐈𝐑𝐄𝐂𝐓 𝐏𝐑𝐎𝐅𝐄𝐒𝐒𝐈𝐎𝐍𝐀𝐋 𝐆𝐔𝐈𝐃𝐀𝐍𝐂𝐄\n<b>Get personal attention on trading psychology, discipline & risk management.</b>\n\n'
             f'{ce(E_DIAMOND, "💎")} 𝐄𝐗𝐂𝐋𝐔𝐒𝐈𝐕𝐄 𝐕𝐈𝐏 𝐏𝐄𝐑𝐒𝐎𝐍𝐀𝐋 𝐀𝐂𝐂𝐄𝐒𝐒\n<b>A private learning experience with direct communication and dedicated mentorship.</b>\n\n'
-            f'{ce(E_DIAMOND, "💎")} 𝐘𝐎𝐔𝐑 𝐒𝐄𝐒𝐒𝐈𝐎𝐍. 𝐘𝐎𝐔𝐑 𝐆𝐔𝐈𝐃𝐀𝐍𝐂𝐄. 𝐘𝐎𝐔𝐑 𝐋𝐄𝐀𝐑𝐍𝐈𝐍𝐆.\n\n'
+            f'{ce(E_FIRE, "🔥")} 𝐘𝐎𝐔𝐑 𝐒𝐄𝐒𝐒𝐈𝐎𝐍. 𝐘𝐎𝐔𝐑 𝐆𝐔𝐈𝐃𝐀𝐍𝐂𝐄. 𝐘𝐎𝐔𝐑 𝐋𝐄𝐀𝐑𝐍𝐈𝐍𝐆.\n\n'
             f'{ce(E_PIN_DOT, "👇")} 𝐂𝐋𝐈𝐂𝐊 𝐁𝐄𝐋𝐎𝐖 𝐓𝐎 𝐔𝐍𝐋𝐎𝐂𝐊 𝐕𝐈𝐏 𝐃𝐄𝐓𝐀𝐈𝐋𝐒 𝐎𝐑 𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐅𝐎𝐑 𝐘𝐎𝐔𝐑 𝐏𝐄𝐑𝐒𝐎𝐍𝐀𝐋 𝐒𝐄𝐒𝐒𝐈𝐎𝐍:'
         )
         kb = InlineKeyboardMarkup([
@@ -2113,7 +2106,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
             f'{ce(E_DIAMOND, "💎")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 𝐌𝐄𝐌𝐁𝐄𝐑𝐒𝐇𝐈𝐏 {ce(E_DIAMOND, "💎")}\n\n'
             f'{ce(E_SHOOTING_STAR, "✨")} <b>Elevate your trading with exclusive VIP access, high-precision signals, and daily market analysis!</b>\n\n'
-            f'{ce(E_DIAMOND, "💎")} 𝐕𝐈𝐏 𝐄𝐗𝐂𝐋𝐔𝐒𝐈𝐕𝐄 𝐅𝐄𝐀𝐓𝐔𝐑𝐄𝐒:\n'
+            f'{ce(E_FIRE, "📊")} 𝐕𝐈𝐏 𝐄𝐗𝐂𝐋𝐔𝐒𝐈𝐕𝐄 𝐅𝐄𝐀𝐓𝐔𝐑𝐄𝐒:\n'
             f'{ce(E_TARGET_RING, "🎯")} <b>Daily 90%+ Accuracy Signal Setups</b>\n'
             f'{ce(E_FOUR_STARS, "📈")} <b>Private Risk & Money Management Plan</b>\n'
             f'{ce(E_SHIELD_BLUE, "🛡️")} <b>One-on-One Direct Trading Support</b>\n\n'
@@ -2138,7 +2131,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
         resp_text = (
             f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
             f'{ce(E_SIREN_ALERT, "🚨")} 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐂𝐎𝐌𝐏𝐎𝐔𝐍𝐃𝐈𝐍𝐆 𝐀𝐍𝐍𝐎𝐔𝐍𝐂𝐄𝐌𝐄𝐍𝐓 {ce(E_SIREN_ALERT, "🚨")}\n\n'
-            f'{ce(E_DIAMOND, "💎")} 𝐃𝐀𝐈𝐋𝐘 𝟑-𝐒𝐓𝐄𝐏 𝐂𝐎𝐌𝐏𝐎𝐔𝐍𝐃𝐈𝐍𝐆 𝐒𝐘𝐒𝐓𝐄𝐌 {ce(E_DIAMOND, "💎")}\n\n'
+            f'{ce(E_FIRE, "🔥")} 𝐃𝐀𝐈𝐋𝐘 𝟑-𝐒𝐓𝐄𝐏 𝐂𝐎𝐌𝐏𝐎𝐔𝐍𝐃𝐈𝐍𝐆 𝐒𝐘𝐒𝐓𝐄𝐌 {ce(E_FIRE, "🔥")}\n\n'
             f'{ce(E_FOUR_STARS, "✨")} <b>Ready to scale your capital with strict discipline? Join our compounding project today!</b>\n\n'
             f'{ce(E_SHOOTING_STAR, "📊")} 𝐒𝐘𝐒𝐓𝐄𝐌 𝐑𝐔𝐋𝐄𝐒:\n'
             f'{ce(E_WARN_TRIANGLE, "❌")} <b>No random entries & zero overtrading</b>\n'
@@ -2150,7 +2143,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_CHECK_GREEN, "✅")} <b>Professional risk control protocols</b>\n'
             f'{ce(E_CHECK_GREEN, "✅")} <b>Structured step-by-step compounding plan</b>\n\n'
             f'{ce(E_DIAMOND, "💎")} <b>VIP access to private compounding group included</b>\n'
-            f'{ce(E_DIAMOND, "💎")} <b>Only serious traders should join this project</b>\n\n'
+            f'{ce(E_FIRE, "🔥")} <b>Only serious traders should join this project</b>\n\n'
             f'{ce(E_SHOOTING_STAR, "🌐")} 𝐇𝐎𝐖 𝐓𝐎 𝐉𝐎𝐈𝐍 𝐓𝐇𝐈𝐒 𝐏𝐑𝐎𝐉𝐄𝐂𝐓:\n\n'
             f'1. {ce(E_LINK_CHAIN, "🔗")} 𝐑𝐄𝐆𝐈𝐒𝐓𝐄𝐑 𝐘𝐎𝐔𝐑 𝐀𝐂𝐂𝐎𝐔𝐍𝐓:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'2. {ce(E_CHECK_GREEN, "✅")} 𝐃𝐄𝐏𝐎𝐒𝐈𝐓 & 𝐒𝐄𝐍𝐃 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃: <b>Tap the "𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃" button below!</b> {ce(E_CHECK_GREEN, "✅")}'
@@ -2181,7 +2174,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_CHECK_GREEN, "✅")} <b>Direct account growth guidance</b>\n'
             f'{ce(E_CHECK_GREEN, "✅")} <b>Private community support</b>\n\n'
             f'{ce(E_DIAMOND, "💎")} <b>VIP access to private signals included</b>\n'
-            f'{ce(E_DIAMOND, "💎")} <b>Only serious traders should join this challenge</b>\n\n'
+            f'{ce(E_FIRE, "🔥")} <b>Only serious traders should join this challenge</b>\n\n'
             f'{ce(E_SHOOTING_STAR, "🌐")} 𝐇𝐎𝐖 𝐓𝐎 𝐉𝐎𝐈𝐍 𝐓𝐇𝐈𝐒 𝐓𝐎𝐔𝐑𝐍𝐀𝐌𝐄𝐍𝐓:\n\n'
             f'1. {ce(E_LINK_CHAIN, "🔗")} 𝐑𝐄𝐆𝐈𝐒𝐓𝐄𝐑 𝐘𝐎𝐔𝐑 𝐀𝐂𝐂𝐎𝐔𝐍𝐓:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'2. {ce(E_CHECK_GREEN, "✅")} 𝐃𝐄𝐏𝐎𝐒𝐈𝐓 $𝟑𝟎 & 𝐒𝐄𝐍𝐃 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃: <b>Tap the "𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃" button below!</b> {ce(E_CHECK_GREEN, "✅")}'
@@ -2213,7 +2206,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{tm_ico} 𝐓𝐈𝐌𝐄: <b>07:00 PM</b>\n<b>• Exclusive High-Yield Compounding Session</b>\n\n'
             f'{ce(E_MOON_STARS, "🌙")} 𝟓𝐓𝐇 — 𝐍𝐈𝐆𝐇𝐓 𝐏𝐔𝐁𝐋𝐈𝐂 𝐒𝐄𝐒𝐒𝐈𝐎𝐍\n'
             f'{tm_ico} 𝐓𝐈𝐌𝐄: <b>09:00 PM</b>\n<b>• Night Market Analysis & Free Signal Updates</b>\n\n'
-            f'{ce(E_DIAMOND, "💎")} 𝟔𝐓𝐇 — 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 𝐒𝐄𝐒𝐒𝐈𝐎𝐍\n'
+            f'{ce(E_FIRE, "🔥")} 𝟔𝐓𝐇 — 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 𝐒𝐄𝐒𝐒𝐈𝐎𝐍\n'
             f'{tm_ico} 𝐓𝐈𝐌𝐄: <b>11:00 PM</b>\n<b>• Late Night VIP Signal Blast & Account Support</b>\n\n'
             f'{ce(E_BEACON_RED, "🔔")} 𝐍𝐎𝐓𝐈𝐅𝐈𝐂𝐀𝐓𝐈𝐎𝐍 𝐀𝐋𝐄𝐑𝐓: <b>Turn on channel notifications to receive instant alerts before each session goes live!</b>\n\n'
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏? <b>Tap the "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below for direct support!</b> {ce(E_CHECK_GREEN, "✅")}'
@@ -2293,7 +2286,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             ],
             [
                 btn("𝐋𝐎𝐒𝐒 𝐑𝐄𝐂𝐎𝐕𝐄𝐑𝐘", "danger", E_SHIELD_BADGE, callback_data="loss_recovery"),
-                btn("𝐎𝐓𝐂 𝐒𝐈𝐆𝐍𝐀𝐋𝐒", "primary", E_DIAMOND, callback_data="otc_live"),
+                btn("𝐎𝐓𝐂 𝐒𝐈𝐆𝐍𝐀𝐋𝐒", "primary", E_FIRE, callback_data="otc_live"),
             ],
             [
                 btn("𝐀𝐍𝐀𝐋𝐘𝐒𝐈𝐒", "success", E_FOUR_STARS, callback_data="analysis_signals"),
@@ -2356,7 +2349,6 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             logging.error(f"Delete message error: {e}")
 
 
-# Vercel Serverless Webhook Handler
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         content_length = int(self.headers.get('Content-Length', 0))
