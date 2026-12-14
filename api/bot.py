@@ -7,9 +7,8 @@ import html
 import random
 import re
 import urllib.request
-import urllib.parse
 from http.server import BaseHTTPRequestHandler
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Update, InlineKeyboardMarkup
 from telegram.ext import (
     Application,
     ContextTypes,
@@ -38,6 +37,11 @@ def _env_int(name: str, default: int) -> int:
 
 def _clean_webhook_url(raw_url: str) -> str:
     cleaned = (raw_url or "").strip().strip('"').strip("'").strip("[]<>")
+    cleaned = re.sub(r"\s+", "", cleaned)
+    if not cleaned:
+        return ""
+    if not cleaned.startswith("http://") and not cleaned.startswith("https://"):
+        cleaned = "https://" + cleaned
     match = re.search(r"https?://[^\s<>\"']+", cleaned)
     if match:
         return match.group(0).rstrip("]>\"'")
@@ -51,7 +55,7 @@ BRAND_NAME = "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑"
 BOT_NAME = "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓"
 BOT_USERNAME = "@MK_TRADER01_BOT"
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "8675031763:AAEsL37hYCs0hMcRdbKzMtqgzyK0AIU6_Bw").strip()
-WEBHOOK_URL = _clean_webhook_url(os.environ.get("WEBHOOK_URL", "https://mk-trader01-bot.vercel.app/api/bot"))
+WEBHOOK_URL = _clean_webhook_url(os.environ.get("WEBHOOK_URL", "https://mk-trader-bot01.vercel.app/api/bot"))
 
 LOG_CHANNEL_ID = _env_int("LOG_CHANNEL_ID", -1003724080321)
 VERIFY_CHANNEL_ID = _env_int("VERIFY_CHANNEL_ID", -1003873965542)
@@ -227,7 +231,7 @@ def redis_cmd(args: list):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with urllib.request.urlopen(req, timeout=4) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             if isinstance(data, dict) and data.get("error"):
                 LAST_REDIS_ERROR = str(data["error"])
@@ -256,7 +260,7 @@ def redis_pipeline(commands: list):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with urllib.request.urlopen(req, timeout=4) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             if isinstance(data, list):
                 LAST_REDIS_ERROR = ""
@@ -316,7 +320,7 @@ def _tg_api_call(method: str, payload: dict) -> dict | None:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=6) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except Exception as e:
         logging.error(f"Telegram API {method} error: {e}")
@@ -362,11 +366,14 @@ def api_delete_message(chat_id, message_id: int) -> dict | None:
 
 
 def api_get_user_profile_photo_id(user_id: int) -> str | None:
-    res = _tg_api_call("getUserProfilePhotos", {"user_id": int(user_id), "limit": 1})
-    if isinstance(res, dict) and res.get("ok"):
-        photos = (res.get("result") or {}).get("photos") or []
-        if photos and len(photos[0]) > 0:
-            return photos[0][-1].get("file_id")
+    try:
+        res = _tg_api_call("getUserProfilePhotos", {"user_id": int(user_id), "limit": 1})
+        if isinstance(res, dict) and res.get("ok"):
+            photos = (res.get("result") or {}).get("photos") or []
+            if photos and len(photos[0]) > 0:
+                return photos[0][-1].get("file_id")
+    except Exception:
+        pass
     return None
 
 
@@ -576,31 +583,34 @@ def _write_local_users(users: set):
 def save_user_permanent(user, source_tag: str = "interaction"):
     if not user:
         return
-    uid = int(user.id) if hasattr(user, "id") else int(user)
-    if not uid:
-        return
+    try:
+        uid = int(user.id) if hasattr(user, "id") else int(user)
+        if not uid:
+            return
 
-    local_users = _read_local_users()
-    local_users.add(uid)
-    _write_local_users(local_users)
+        local_users = _read_local_users()
+        local_users.add(uid)
+        _write_local_users(local_users)
 
-    if redis_enabled():
-        now_str = get_pkt_now().strftime("%Y-%m-%d %H:%M PKT")
-        cmds = [["SADD", USERS_SET_KEY, str(uid)]]
-        if source_tag == "start":
-            cmds.append(["SADD", START_USERS_SET_KEY, str(uid)])
-        elif source_tag == "join":
-            cmds.append(["SADD", JOIN_USERS_SET_KEY, str(uid)])
+        if redis_enabled():
+            now_str = get_pkt_now().strftime("%Y-%m-%d %H:%M PKT")
+            cmds = [["SADD", USERS_SET_KEY, str(uid)]]
+            if source_tag == "start":
+                cmds.append(["SADD", START_USERS_SET_KEY, str(uid)])
+            elif source_tag == "join":
+                cmds.append(["SADD", JOIN_USERS_SET_KEY, str(uid)])
 
-        if hasattr(user, "first_name"):
-            meta_obj = json.dumps({
-                "name": f"{user.first_name or ''} {user.last_name or ''}".strip(),
-                "username": user.username or "",
-                "source": source_tag,
-                "last_seen": now_str,
-            })
-            cmds.append(["HSET", USERS_META_HASH_KEY, str(uid), meta_obj])
-        redis_pipeline(cmds)
+            if hasattr(user, "first_name"):
+                meta_obj = json.dumps({
+                    "name": f"{user.first_name or ''} {user.last_name or ''}".strip(),
+                    "username": user.username or "",
+                    "source": source_tag,
+                    "last_seen": now_str,
+                })
+                cmds.append(["HSET", USERS_META_HASH_KEY, str(uid), meta_obj])
+            redis_pipeline(cmds)
+    except Exception as e:
+        logging.error(f"save_user_permanent error: {e}")
 
 
 def get_all_users() -> set:
@@ -961,15 +971,18 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
         return
-    if update.effective_user:
-        save_user_permanent(update.effective_user, "start")
-    context.user_data.pop("awaiting_trader_id", None)
-    await send_data_to_log_channel(update, context, "Bot /start Command")
+    try:
+        if update.effective_user:
+            save_user_permanent(update.effective_user, "start")
+        context.user_data.pop("awaiting_trader_id", None)
+    except Exception:
+        pass
     api_send_message(
         update.message.chat.id,
         build_welcome_message(get_user_display_name(update)),
         reply_markup=main_menu_keyboard()
     )
+    await send_data_to_log_channel(update, context, "Bot /start Command")
 
 
 async def set_hook_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -977,9 +990,7 @@ async def set_hook_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not user or user.id != ADMIN_USER_ID or not update.message:
         return
     raw_arg = " ".join(context.args).strip() if context.args else WEBHOOK_URL
-    target_url = _clean_webhook_url(raw_arg)
-    if not (target_url.startswith("https://") or target_url.startswith("http://")):
-        target_url = _clean_webhook_url(WEBHOOK_URL)
+    target_url = _clean_webhook_url(raw_arg) or _clean_webhook_url(WEBHOOK_URL)
 
     allowed = ["message", "callback_query", "chat_join_request", "channel_post", "edited_channel_post"]
     res = _tg_api_call("setWebhook", {"url": target_url, "allowed_updates": allowed})
@@ -993,8 +1004,7 @@ async def set_hook_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def channel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
         return
-    if update.effective_user:
-        save_user_permanent(update.effective_user, "interaction")
+    save_user_permanent(update.effective_user, "interaction")
     resp_text = (
         f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
         f'{ce(E_TARGET_RING, "📢")} 𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐂𝐇𝐀𝐍𝐍𝐄𝐋\n\n'
@@ -1012,8 +1022,7 @@ async def channel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def signals_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
         return
-    if update.effective_user:
-        save_user_permanent(update.effective_user, "interaction")
+    save_user_permanent(update.effective_user, "interaction")
     resp_text = (
         f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
         f'{ce(E_SHOOTING_STAR, "📊")} 𝐋𝐈𝐕𝐄 𝐎𝐓𝐂 & 𝐀𝐍𝐀𝐋𝐘𝐒𝐈𝐒 𝐒𝐈𝐆𝐍𝐀𝐋𝐒 𝐇𝐔𝐁 {ce(E_SHOOTING_STAR, "📊")}\n\n'
@@ -1034,8 +1043,7 @@ async def signals_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def vip_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
         return
-    if update.effective_user:
-        save_user_permanent(update.effective_user, "interaction")
+    save_user_permanent(update.effective_user, "interaction")
     resp_text = (
         f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
         f'{ce(E_DIAMOND, "💎")} 𝐕𝐈𝐏 𝐏𝐑𝐎𝐆𝐑𝐀𝐌 & 𝐉𝐎𝐈𝐍𝐈𝐍𝐆\n\n'
@@ -1056,8 +1064,7 @@ async def vip_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def contact_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
         return
-    if update.effective_user:
-        save_user_permanent(update.effective_user, "interaction")
+    save_user_permanent(update.effective_user, "interaction")
     resp_text = (
         f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
         f'{ce(E_CHAT_BUBBLE, "💬")} 𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐌.𝐊 𝐎𝐖𝐍𝐄𝐑 {ce(E_CROWN, "👑")}\n\n'
@@ -1075,8 +1082,7 @@ async def contact_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def calc_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
         return
-    if update.effective_user:
-        save_user_permanent(update.effective_user, "interaction")
+    save_user_permanent(update.effective_user, "interaction")
     base_amt = 10.0
     payout = 85.0
     if context.args:
@@ -1194,11 +1200,15 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or user.id != ADMIN_USER_ID or not update.message:
         return
-    save_user_permanent(user, "interaction")
-    st = get_full_activity_stats()
+    try:
+        save_user_permanent(user, "interaction")
+        st = get_full_activity_stats()
+        msg = build_stats_message(st)
+    except Exception as e:
+        msg = f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Stats Error:</b> <code>{html.escape(str(e))}</code>'
     api_send_message(
         update.message.chat.id,
-        build_stats_message(st),
+        msg,
         reply_markup=_stats_refresh_keyboard()
     )
 
@@ -1326,8 +1336,7 @@ async def forward_channel_posts(update: Update, context: ContextTypes.DEFAULT_TY
 async def verify_id_choose_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    if query.from_user:
-        save_user_permanent(query.from_user, "interaction")
+    save_user_permanent(query.from_user, "interaction")
     text = (
         f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
         f'{ce(E_TARGET_RING, "🎯")} 𝐒𝐄𝐋𝐄𝐂𝐓 𝐘𝐎𝐔𝐑 𝐓𝐀𝐑𝐆𝐄𝐓 𝐆𝐑𝐎𝐔𝐏 / 𝐂𝐇𝐀𝐍𝐍𝐄𝐋 {ce(E_HEART_RED, "❤️")}\n\n'
@@ -1346,8 +1355,7 @@ async def verify_id_choose_handler(update: Update, context: ContextTypes.DEFAULT
 async def verify_id_start_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    if query.from_user:
-        save_user_permanent(query.from_user, "interaction")
+    save_user_permanent(query.from_user, "interaction")
     data = query.data or ""
     access_key = "vip"
     for k in ("vip", "compound", "tournament", "all"):
@@ -1447,8 +1455,7 @@ async def receive_trader_id_handler(update: Update, context: ContextTypes.DEFAUL
 async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    if query.from_user:
-        save_user_permanent(query.from_user, "interaction")
+    save_user_permanent(query.from_user, "interaction")
 
     chat_id = query.message.chat.id
     message_id = query.message.message_id
@@ -1969,9 +1976,15 @@ def _build_fresh_app() -> Application:
 
 async def _process_telegram_update(json_data: dict):
     app = _build_fresh_app()
-    async with app:
+    await app.initialize()
+    try:
         update = Update.de_json(json_data, app.bot)
         await app.process_update(update)
+    finally:
+        try:
+            await app.shutdown()
+        except Exception:
+            pass
 
 
 class handler(BaseHTTPRequestHandler):
@@ -1980,15 +1993,17 @@ class handler(BaseHTTPRequestHandler):
         post_data = self.rfile.read(content_length)
         try:
             json_data = json.loads(post_data.decode('utf-8'))
-            asyncio.run(_process_telegram_update(json_data))
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b'OK')
+            loop = asyncio.new_event_loop()
+            try:
+                asyncio.set_event_loop(loop)
+                loop.run_until_complete(_process_telegram_update(json_data))
+            finally:
+                loop.close()
         except Exception as e:
             logging.error(f"Webhook error: {e}")
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b'OK')
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'OK')
 
     def do_GET(self, *args, **kwargs):
         self.send_response(200)
