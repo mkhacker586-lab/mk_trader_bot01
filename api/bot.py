@@ -272,13 +272,102 @@ def ce(emoji_id: str, fallback: str = "✨") -> str:
     return f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>'
 
 
-def btn(text: str, style: str = "primary", emoji_id: str = None, url: str = None, callback_data: str = None) -> InlineKeyboardButton:
-    kwargs = {"style": style}
+def btn(text: str, style: str = "primary", emoji_id: str = None, url: str = None, callback_data: str = None) -> dict:
+    item = {"text": text, "style": style}
     if emoji_id:
-        kwargs["icon_custom_emoji_id"] = str(emoji_id)
+        item["icon_custom_emoji_id"] = str(emoji_id)
     if url:
-        return InlineKeyboardButton(text, url=url, api_kwargs=kwargs)
-    return InlineKeyboardButton(text, callback_data=callback_data, api_kwargs=kwargs)
+        item["url"] = url
+    else:
+        item["callback_data"] = callback_data or "noop"
+    return item
+
+
+def _markup_to_payload(reply_markup) -> str | None:
+    if not reply_markup:
+        return None
+    if isinstance(reply_markup, dict):
+        return json.dumps(reply_markup)
+    if isinstance(reply_markup, InlineKeyboardMarkup):
+        rows = []
+        for row in reply_markup.inline_keyboard:
+            new_row = []
+            for b in row:
+                d = {"text": b.text}
+                if b.url:
+                    d["url"] = b.url
+                if b.callback_data:
+                    d["callback_data"] = b.callback_data
+                if b.api_kwargs:
+                    d.update(b.api_kwargs)
+                new_row.append(d)
+            rows.append(new_row)
+        return json.dumps({"inline_keyboard": rows})
+    return None
+
+
+def _tg_api_call(method: str, payload: dict) -> dict | None:
+    clean_payload = {k: v for k, v in payload.items() if v is not None}
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/{method}"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(clean_payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        logging.error(f"Telegram API {method} error: {e}")
+        return None
+
+
+def api_send_message(chat_id, text: str, reply_markup=None, parse_mode: str = "HTML", disable_web_page_preview: bool = True) -> dict | None:
+    return _tg_api_call("sendMessage", {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": parse_mode,
+        "disable_web_page_preview": disable_web_page_preview,
+        "reply_markup": _markup_to_payload(reply_markup),
+    })
+
+
+def api_send_photo(chat_id, photo: str, caption: str = None, reply_markup=None, parse_mode: str = "HTML") -> dict | None:
+    return _tg_api_call("sendPhoto", {
+        "chat_id": chat_id,
+        "photo": photo,
+        "caption": caption,
+        "parse_mode": parse_mode,
+        "reply_markup": _markup_to_payload(reply_markup),
+    })
+
+
+def api_edit_message_text(chat_id, message_id: int, text: str, reply_markup=None, parse_mode: str = "HTML", disable_web_page_preview: bool = True) -> dict | None:
+    return _tg_api_call("editMessageText", {
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "text": text,
+        "parse_mode": parse_mode,
+        "disable_web_page_preview": disable_web_page_preview,
+        "reply_markup": _markup_to_payload(reply_markup),
+    })
+
+
+def api_delete_message(chat_id, message_id: int) -> dict | None:
+    return _tg_api_call("deleteMessage", {
+        "chat_id": chat_id,
+        "message_id": message_id,
+    })
+
+
+def api_get_user_profile_photo_id(user_id: int) -> str | None:
+    res = _tg_api_call("getUserProfilePhotos", {"user_id": int(user_id), "limit": 1})
+    if isinstance(res, dict) and res.get("ok"):
+        photos = (res.get("result") or {}).get("photos") or []
+        if photos and len(photos[0]) > 0:
+            return photos[0][-1].get("file_id")
+    return None
 
 
 def _key_to_redis_and_file(key_or_file: str):
@@ -433,8 +522,8 @@ def get_full_activity_stats() -> dict:
     }
 
 
-def _stats_refresh_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([[btn("𝐑𝐄𝐅𝐑𝐄𝐒𝐇 𝐒𝐓𝐀𝐓𝐒", "primary", E_SWIRL_BLUE, callback_data="admin_refresh_stats")]])
+def _stats_refresh_keyboard() -> list:
+    return [[btn("𝐑𝐄𝐅𝐑𝐄𝐒𝐇 𝐒𝐓𝐀𝐓𝐒", "primary", E_SWIRL_BLUE, callback_data="admin_refresh_stats")]]
 
 
 def build_stats_message(st: dict) -> str:
@@ -725,9 +814,6 @@ def get_user_display_name(update: Update) -> str:
     return "😈☠️𝗠.𝗞 𝗛𝗔𝗖𝗞𝗘𝗥😈☠️"
 
 
-# =====================================================================
-# 🔥 JOIN REQUEST VIP POST CAPTION (EXACT MK_TRADER01_BOT POST)
-# =====================================================================
 def get_join_post_caption(user_first_name: str) -> str:
     safe_name = html.escape(user_first_name)
     return (
@@ -763,7 +849,7 @@ def build_welcome_message(user_display: str) -> str:
 
 
 # =====================================================================
-# 🌟 LIVE CUSTOM EMOJI DATA LOG FUNCTION (DAILY + MONTHLY + LIFETIME)
+# 🌟 LIVE CUSTOM EMOJI DATA LOG FUNCTION (WITH PROFILE PHOTO)
 # =====================================================================
 async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT_TYPE, source_action: str):
     try:
@@ -804,21 +890,25 @@ async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT
             f'━━━━━━•❅•°•❈•°•❅•━━━━━━\n'
             f'{ce(E_FIRE, "🔥")} 𝐁𝐨𝐭: {html.escape(str(BOT_USERNAME))} {ce(E_HEART_RED, "❤️")}'
         )
-        log_kb = InlineKeyboardMarkup([
+        log_kb = [
             [btn("𝐂𝐇𝐀𝐓 𝐖𝐈𝐓𝐇 𝐔𝐒𝐄𝐑", "primary", E_CHAT_BUBBLE, url=f"tg://user?id={user.id}")],
-            [btn("𝐎𝐏𝐄𝐍 𝐁𝐎𝐓", "success", E_CROWN, url=f"https://t.me/{BOT_USERNAME.lstrip('@')}")],
-        ])
+            [btn("𝐎𝐏𝐄𝐍 𝐓𝐇𝐄 𝐁𝐎𝐓", "success", E_BOT_ICON, url=f"https://t.me/{BOT_USERNAME.lstrip('@')}")],
+        ]
 
-        await context.bot.send_message(chat_id=LOG_CHANNEL_ID, text=log_msg, reply_markup=log_kb, parse_mode="HTML")
+        photo_id = api_get_user_profile_photo_id(user.id)
+        if photo_id:
+            api_send_photo(LOG_CHANNEL_ID, photo_id, caption=log_msg, reply_markup=log_kb)
+        else:
+            api_send_message(LOG_CHANNEL_ID, log_msg, reply_markup=log_kb)
     except Exception as e:
         logging.error(f"Log error: {e}")
 
 
 # =====================================================================
-# 📌 MAIN MENU KEYBOARD (RED / BLUE / GREEN + CUSTOM EMOJIS)
+# 📌 MAIN MENU KEYBOARD (RED / BLUE / GREEN + LIVE CUSTOM EMOJIS)
 # =====================================================================
 def main_menu_keyboard():
-    return InlineKeyboardMarkup([
+    return [
         [btn("𝐎𝐓𝐂 𝐋𝐢𝐯𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "primary", E_BTN_OTC_BARS, callback_data="otc_live"), btn("𝐀𝐧𝐚𝐥𝐲𝐬𝐢𝐬 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "success", E_FOUR_STARS, callback_data="analysis_signals")],
         [btn("𝐅𝐮𝐭𝐮𝐫𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "primary", E_STOPWATCH, callback_data="future_signals"), btn("𝐅𝐮𝐭𝐮𝐫𝐞 𝐋𝐢𝐬𝐭", "primary", E_TARGET_RING, callback_data="future_list")],
         [btn("𝐏𝐞𝐫𝐬𝐨𝐧𝐚𝐥 𝐒𝐞𝐬𝐬𝐢𝐨𝐧𝐬", "primary", E_CROWN, callback_data="personal_sessions"), btn("𝐋𝐨𝐬𝐬 𝐑𝐞𝐜𝐨𝐯𝐞𝐫𝐲 𝐒𝐞𝐬𝐬𝐢𝐨𝐧𝐬", "danger", E_SHIELD_BADGE, callback_data="loss_recovery")],
@@ -834,24 +924,23 @@ def main_menu_keyboard():
         [btn("𝐌.𝐊 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓", "primary", E_CROWN, url=OTHER_BOT_LINK)],
         [btn("𝙹𝙾𝙸𝙽 𝙼.𝙺 𝙿𝚁𝙴𝙼𝙸𝚄𝙼 𝚅𝙸𝙿 𝙸𝚂 𝙵𝚁𝙴𝙴", "danger", E_DIAMOND, url=CHANNEL_LINK)],
         [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
-    ])
+    ]
 
 
 # =====================================================================
-# 🎯 JOIN REQUEST HANDLER (SENDS 10,000% PROFIT BOOST VIP PHOTO POST)
+# 🎯 JOIN REQUEST HANDLER
 # =====================================================================
 async def send_first_post(chat_id, user, context):
     try:
         user_first_name = user.first_name if user and user.first_name else "😈☠️𝗠.𝗞 𝗛𝗔𝗖𝗞𝗘𝗥😈☠️"
-        await context.bot.send_photo(
-            chat_id=chat_id,
-            photo=PHOTO_URL,
+        api_send_photo(
+            chat_id,
+            PHOTO_URL,
             caption=get_join_post_caption(user_first_name),
-            reply_markup=InlineKeyboardMarkup([
+            reply_markup=[
                 [btn("𝙹𝙾𝙸𝙽 𝙼.𝙺 𝙿𝚁𝙴𝙼𝙸𝚄𝙼 𝚅𝙸𝙿 𝙸𝚂 𝙵𝚁𝙴𝙴", "danger", E_DIAMOND, url=CHANNEL_LINK)],
                 [btn("𝐎𝐏𝐄𝐍 𝐁𝐎𝐓 𝐃𝐀𝐒𝐇𝐁𝐎𝐀𝐑𝐃", "success", E_FOUR_STARS, callback_data="pending_open_dashboard")],
-            ]),
-            parse_mode="HTML"
+            ]
         )
     except Exception as e:
         logging.error(f"First post error: {e}")
@@ -876,11 +965,10 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         save_user_permanent(update.effective_user, "start")
     context.user_data.pop("awaiting_trader_id", None)
     await send_data_to_log_channel(update, context, "Bot /start Command")
-    await update.message.reply_text(
+    api_send_message(
+        update.message.chat.id,
         build_welcome_message(get_user_display_name(update)),
-        reply_markup=main_menu_keyboard(),
-        parse_mode="HTML",
-        disable_web_page_preview=True
+        reply_markup=main_menu_keyboard()
     )
 
 
@@ -893,20 +981,13 @@ async def set_hook_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not (target_url.startswith("https://") or target_url.startswith("http://")):
         target_url = _clean_webhook_url(WEBHOOK_URL)
 
-    allowed = json.dumps(["message", "callback_query", "chat_join_request", "channel_post", "edited_channel_post"])
-    api_url = (
-        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/setWebhook"
-        f"?url={urllib.parse.quote(target_url, safe='')}&allowed_updates={urllib.parse.quote(allowed, safe='')}"
+    allowed = ["message", "callback_query", "chat_join_request", "channel_post", "edited_channel_post"]
+    res = _tg_api_call("setWebhook", {"url": target_url, "allowed_updates": allowed})
+    res_text = json.dumps(res) if res is not None else "No response"
+    api_send_message(
+        update.message.chat.id,
+        f'{ce(E_CHECK_GREEN, "✅")} <b>Webhook Updated!</b>\n<b>URL:</b> <code>{html.escape(target_url)}</code>\n<b>Response:</b> <code>{html.escape(res_text)}</code>'
     )
-    try:
-        with urllib.request.urlopen(api_url, timeout=8) as resp:
-            res_text = resp.read().decode("utf-8")
-        await update.message.reply_text(
-            f'{ce(E_CHECK_GREEN, "✅")} <b>Webhook Updated!</b>\n<b>URL:</b> <code>{html.escape(target_url)}</code>\n<b>Response:</b> <code>{html.escape(res_text)}</code>',
-            parse_mode="HTML"
-        )
-    except Exception as e:
-        await update.message.reply_text(f'{ce(E_WARN_TRIANGLE, "❌")} <b>Webhook Error:</b> <code>{html.escape(str(e))}</code>', parse_mode="HTML")
 
 
 async def channel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -921,11 +1002,11 @@ async def channel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f'{ce(E_FIRE, "🔥")} <b>Get the Latest Trading Updates, Market Analysis, Signal Updates, and Official Announcements.</b>\n\n'
         f'{ce(E_PIN_DOT, "👇")} 𝐓𝐚𝐩 𝐭𝐡𝐞 𝐁𝐮𝐭𝐭𝐨𝐧 𝐁𝐞𝐥𝐨𝐰 𝐭𝐨 𝐉𝐨𝐢𝐧 𝐎𝐮𝐫 𝐎𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐂𝐡𝐚𝐧𝐧𝐞𝐥! {ce(E_TARGET_RING, "📢")}'
     )
-    kb = InlineKeyboardMarkup([
+    kb = [
         [btn("𝙹𝙾𝙸𝙽 𝙼.𝙺 𝙿𝚁𝙴𝙼𝙸𝚄𝙼 𝚅𝙸𝙿 𝙸𝚂 𝙵𝚁𝙴𝙴", "danger", E_DIAMOND, url=CHANNEL_LINK)],
         [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-    ])
-    await update.message.reply_text(resp_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+    ]
+    api_send_message(update.message.chat.id, resp_text, reply_markup=kb)
 
 
 async def signals_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -942,12 +1023,12 @@ async def signals_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f'{ce(E_TARGET_RING, "🎯")} 𝐒𝐈𝐆𝐍𝐀𝐋 𝐎𝐏𝐓𝐈𝐎𝐍𝐒:\n<b>Choose between OTC live signals, trend analysis, and future predictions.</b>\n\n'
         f'{ce(E_PIN_DOT, "👇")} 𝐒𝐄𝐋𝐄𝐂𝐓 𝐘𝐎𝐔𝐑 𝐏𝐑𝐄𝐅𝐄𝐑𝐑𝐄𝐃 𝐎𝐏𝐓𝐈𝐎𝐍 𝐅𝐑𝐎𝐌 𝐓𝐇𝐄 𝐌𝐄𝐍𝐔 𝐁𝐄𝐋𝐎𝐖:'
     )
-    kb = InlineKeyboardMarkup([
+    kb = [
         [btn("𝐎𝐓𝐂 𝐋𝐢𝐯𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "primary", E_BTN_OTC_BARS, callback_data="otc_live"), btn("𝐀𝐧𝐚𝐥𝐲𝐬𝐢𝐬 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "success", E_FOUR_STARS, callback_data="analysis_signals")],
         [btn("𝐅𝐮𝐭𝐮𝐫𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "primary", E_STOPWATCH, callback_data="future_signals")],
         [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-    ])
-    await update.message.reply_text(resp_text, reply_markup=kb, parse_mode="HTML")
+    ]
+    api_send_message(update.message.chat.id, resp_text, reply_markup=kb)
 
 
 async def vip_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -963,13 +1044,13 @@ async def vip_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f'{ce(E_LINK_CHAIN, "🔗")} 𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
         f'{ce(E_PIN_DOT, "👇")} 𝐒𝐄𝐋𝐄𝐂𝐓 𝐀𝐍𝐘 𝐎𝐏𝐓𝐈𝐎𝐍 𝐅𝐑𝐎𝐌 𝐓𝐇𝐄 𝐌𝐄𝐍𝐔 𝐁𝐄𝐋𝐎𝐖:'
     )
-    kb = InlineKeyboardMarkup([
+    kb = [
         [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
         [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_vip"), btn("𝐕𝐈𝐏 𝐉𝐎𝐈𝐍𝐈𝐍𝐆", "primary", E_DIAMOND, callback_data="vip_joining")],
         [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
         [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-    ])
-    await update.message.reply_text(resp_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+    ]
+    api_send_message(update.message.chat.id, resp_text, reply_markup=kb)
 
 
 async def contact_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -984,11 +1065,11 @@ async def contact_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f'{ce(E_LINK_CHAIN, "🔗")} 𝐃𝐈𝐑𝐄𝐂𝐓 𝐂𝐎𝐍𝐓𝐀𝐂𝐓:\n{ADMIN_USERNAME} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
         f'{ce(E_PIN_DOT, "👇")} 𝐓𝐚𝐩 𝐭𝐡𝐞 "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑 𝐍𝐎𝐖" 𝐛𝐮𝐭𝐭𝐨𝐧 𝐛𝐞𝐥𝐨𝐰! {ce(E_CHECK_GREEN, "✅")}'
     )
-    kb = InlineKeyboardMarkup([
+    kb = [
         [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑 𝐍𝐎𝐖", "danger", E_CROWN, url=ADMIN_USERNAME)],
         [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-    ])
-    await update.message.reply_text(resp_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+    ]
+    api_send_message(update.message.chat.id, resp_text, reply_markup=kb)
 
 
 async def calc_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1008,13 +1089,13 @@ async def calc_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 payout = min(99.0, max(50.0, float(context.args[1])))
             except Exception:
                 pass
-    await update.message.reply_text(
+    api_send_message(
+        update.message.chat.id,
         f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
         f'{ce(E_DOLLAR_GREEN, "💲")} 𝐂𝐔𝐒𝐓𝐎𝐌 𝐂𝐎𝐌𝐏𝐎𝐔𝐍𝐃𝐈𝐍𝐆 𝐂𝐀𝐋𝐂𝐔𝐋𝐀𝐓𝐎𝐑 {ce(E_DOLLAR_GREEN, "💲")}\n\n'
         + format_compounding_breakdown(base_amt, payout)
         + f'\n\n<i>(Tip: Use <code>/calc 30 85</code> for $30 base at 85% payout)</i>',
-        reply_markup=InlineKeyboardMarkup([[btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")]]),
-        parse_mode="HTML"
+        reply_markup=[[btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")]]
     )
 
 
@@ -1023,7 +1104,7 @@ async def approve_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not user or user.id != ADMIN_USER_ID or not update.message:
         return
     if not context.args or not context.args[0].isdigit():
-        await update.message.reply_text(f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Usage:</b> <code>/approve 123456789</code>', parse_mode="HTML")
+        api_send_message(update.message.chat.id, f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Usage:</b> <code>/approve 123456789</code>')
         return
     target_uid = int(context.args[0])
     access_key = get_trader_access_key(target_uid)
@@ -1031,28 +1112,18 @@ async def approve_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     set_trader_record(target_uid, "APPROVED", access_key)
     rows = [[btn(t, s, e, url=u)] for t, u, s, e in target_info["links"]]
     rows.append([btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "danger", E_FOUR_STARS, callback_data="back_home")])
-    try:
-        await context.bot.send_message(
-            chat_id=target_uid,
-            text=(
-                f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
-                f'{ce(E_CHECK_GREEN, "✅")} <b>Your Trader ID has been APPROVED by Admin!</b>\n'
-                f'{ce(E_DIAMOND, "💎")} <b>Approved Access:</b> <b>{html.escape(target_info["label"])}</b>\n\n'
-                f'{ce(E_START_DOWN, "⬇️")} <b>Tap below to join your requested group/channel:</b>'
-            ),
-            reply_markup=InlineKeyboardMarkup(rows),
-            parse_mode="HTML",
-            disable_web_page_preview=True
-        )
-        await update.message.reply_text(
-            f'{ce(E_CHECK_GREEN, "✅")} <b>Approved & sent link(s) for</b> <b>{html.escape(target_info["label"])}</b> <b>to user</b> <code>{target_uid}</code>',
-            parse_mode="HTML"
-        )
-    except Exception as e:
-        await update.message.reply_text(
-            f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Saved APPROVED for</b> <code>{target_uid}</code>, <b>but DM failed:</b> <code>{html.escape(str(e))}</code>',
-            parse_mode="HTML"
-        )
+    res = api_send_message(
+        target_uid,
+        f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
+        f'{ce(E_CHECK_GREEN, "✅")} <b>Your Trader ID has been APPROVED by Admin!</b>\n'
+        f'{ce(E_DIAMOND, "💎")} <b>Approved Access:</b> <b>{html.escape(target_info["label"])}</b>\n\n'
+        f'{ce(E_START_DOWN, "⬇️")} <b>Tap below to join your requested group/channel:</b>',
+        reply_markup=rows
+    )
+    if res and res.get("ok"):
+        api_send_message(update.message.chat.id, f'{ce(E_CHECK_GREEN, "✅")} <b>Approved & sent link(s) for</b> <b>{html.escape(target_info["label"])}</b> <b>to user</b> <code>{target_uid}</code>')
+    else:
+        api_send_message(update.message.chat.id, f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Saved APPROVED for</b> <code>{target_uid}</code>, <b>but DM failed.</b>')
 
 
 async def reject_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1060,33 +1131,27 @@ async def reject_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not user or user.id != ADMIN_USER_ID or not update.message:
         return
     if not context.args or not context.args[0].isdigit():
-        await update.message.reply_text(f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Usage:</b> <code>/reject 123456789 [reason]</code>', parse_mode="HTML")
+        api_send_message(update.message.chat.id, f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Usage:</b> <code>/reject 123456789 [reason]</code>')
         return
     target_uid = int(context.args[0])
     reason = html.escape(" ".join(context.args[1:]).strip() or "Please verify your Trader ID under our official link and submit again.")
     set_trader_record(target_uid, "REJECTED")
-    kb = InlineKeyboardMarkup([
+    kb = [
         [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
         [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
-    ])
-    try:
-        await context.bot.send_message(
-            chat_id=target_uid,
-            text=(
-                f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
-                f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Trader ID Verification Update</b>\n'
-                f'<b>Status:</b> <b>NOT APPROVED</b>\n'
-                f'<b>Note:</b> <b>{reason}</b>'
-            ),
-            reply_markup=kb,
-            parse_mode="HTML"
-        )
-        await update.message.reply_text(f'{ce(E_CHECK_GREEN, "✅")} <b>Rejected & notified user</b> <code>{target_uid}</code>', parse_mode="HTML")
-    except Exception as e:
-        await update.message.reply_text(
-            f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Saved REJECTED for</b> <code>{target_uid}</code>, <b>but DM failed:</b> <code>{html.escape(str(e))}</code>',
-            parse_mode="HTML"
-        )
+    ]
+    res = api_send_message(
+        target_uid,
+        f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
+        f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Trader ID Verification Update</b>\n'
+        f'<b>Status:</b> <b>NOT APPROVED</b>\n'
+        f'<b>Note:</b> <b>{reason}</b>',
+        reply_markup=kb
+    )
+    if res and res.get("ok"):
+        api_send_message(update.message.chat.id, f'{ce(E_CHECK_GREEN, "✅")} <b>Rejected & notified user</b> <code>{target_uid}</code>')
+    else:
+        api_send_message(update.message.chat.id, f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Saved REJECTED for</b> <code>{target_uid}</code>, <b>but DM failed.</b>')
 
 
 async def session_alert_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1101,28 +1166,27 @@ async def session_alert_command(update: Update, context: ContextTypes.DEFAULT_TY
         f'<b>{title}</b>\n'
         f'<b>Get ready on time and follow strict risk management.</b>'
     )
-    kb = InlineKeyboardMarkup([
+    kb = [
         [btn("𝙹𝙾𝙸𝙽 𝙼.𝙺 𝙿𝚁𝙴𝙼𝙸𝚄𝙼 𝚅𝙸𝙿 𝙸𝚂 𝙵𝚁𝙴𝙴", "danger", E_DIAMOND, url=CHANNEL_LINK)],
         [btn("𝐎𝐓𝐂 𝐋𝐢𝐯𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "primary", E_BTN_OTC_BARS, callback_data="otc_live")],
-    ])
+    ]
     users = list(get_all_users())
     sent = skipped_off = failed = 0
     for uid in users:
         if not is_alerts_enabled(uid):
             skipped_off += 1
             continue
-        try:
-            await context.bot.send_message(chat_id=uid, text=alert_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        r = api_send_message(uid, alert_text, reply_markup=kb)
+        if r and r.get("ok"):
             sent += 1
-            await asyncio.sleep(0.02)
-        except Exception:
+        else:
             failed += 1
-    await update.message.reply_text(
+    api_send_message(
+        update.message.chat.id,
         f'{ce(E_CHECK_GREEN, "✅")} <b>Session Alert Dispatched!</b>\n\n'
         f'{ce(E_SEND_PLANE, "📨")} <b>Sent (Alerts ON):</b> <code>{sent}</code>\n'
         f'{ce(E_BELL_GOLD, "🔕")} <b>Skipped (Alerts OFF):</b> <code>{skipped_off}</code>\n'
-        f'{ce(E_WARN_TRIANGLE, "❌")} <b>Failed:</b> <code>{failed}</code>',
-        parse_mode="HTML"
+        f'{ce(E_WARN_TRIANGLE, "❌")} <b>Failed:</b> <code>{failed}</code>'
     )
 
 
@@ -1132,7 +1196,11 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     save_user_permanent(user, "interaction")
     st = get_full_activity_stats()
-    await update.message.reply_text(build_stats_message(st), reply_markup=_stats_refresh_keyboard(), parse_mode="HTML")
+    api_send_message(
+        update.message.chat.id,
+        build_stats_message(st),
+        reply_markup=_stats_refresh_keyboard()
+    )
 
 
 async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1141,43 +1209,37 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     users = list(get_all_users())
     if not users:
-        await update.message.reply_text(
-            f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>No saved users found yet. Make sure Upstash Redis env vars are set on Vercel.</b>',
-            parse_mode="HTML"
-        )
+        api_send_message(update.message.chat.id, f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>No saved users found yet.</b>')
         return
     reply_msg = update.message.reply_to_message
     raw_text = update.message.text.partition(" ")[2].strip() if " " in (update.message.text or "") else ""
     if not raw_text and not reply_msg:
-        await update.message.reply_text(
-            f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Use:</b> <code>/broadcast Your message here</code> <b>or reply to a message with</b> <code>/broadcast</code>',
-            parse_mode="HTML"
-        )
+        api_send_message(update.message.chat.id, f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Use:</b> <code>/broadcast Your message here</code>')
         return
     success = failed = 0
     for uid in users:
         try:
             if reply_msg:
                 await context.bot.copy_message(chat_id=uid, from_chat_id=reply_msg.chat.id, message_id=reply_msg.message_id, reply_markup=reply_msg.reply_markup)
+                success += 1
             else:
-                await context.bot.send_message(chat_id=uid, text=raw_text, parse_mode="HTML", disable_web_page_preview=True)
-            success += 1
-            await asyncio.sleep(0.02)
-        except Exception:
-            try:
-                if not reply_msg and raw_text:
-                    await context.bot.send_message(chat_id=uid, text=html.escape(raw_text), parse_mode="HTML", disable_web_page_preview=True)
+                r = api_send_message(uid, raw_text)
+                if r and r.get("ok"):
                     success += 1
                 else:
-                    failed += 1
-            except Exception:
-                failed += 1
-    await update.message.reply_text(
+                    r2 = api_send_message(uid, html.escape(raw_text))
+                    if r2 and r2.get("ok"):
+                        success += 1
+                    else:
+                        failed += 1
+        except Exception:
+            failed += 1
+    api_send_message(
+        update.message.chat.id,
         f'{ce(E_CHECK_GREEN, "✅")} 𝐁𝐫𝐨𝐚𝐝𝐜𝐚𝐬𝐭 𝐂𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝!\n\n'
         f'{ce(E_PEOPLE_GROUP, "👥")} <b>Total Saved Targets:</b> <code>{len(users)}</code>\n'
         f'{ce(E_SEND_PLANE, "📨")} <b>Success:</b> <code>{success}</code>\n'
-        f'{ce(E_WARN_TRIANGLE, "❌")} <b>Failed:</b> <code>{failed}</code>',
-        parse_mode="HTML"
+        f'{ce(E_WARN_TRIANGLE, "❌")} <b>Failed:</b> <code>{failed}</code>'
     )
 
 
@@ -1187,16 +1249,12 @@ async def send_btn_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     users = list(get_all_users())
     if not users:
-        await update.message.reply_text(f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>No saved users found yet.</b>', parse_mode="HTML")
+        api_send_message(update.message.chat.id, f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>No saved users found yet.</b>')
         return
     payload_str = update.message.text.partition(" ")[2].strip() if " " in (update.message.text or "") else ""
     parts = [p.strip() for p in payload_str.split("|")] if payload_str else []
     if len(parts) < 3 or not parts[0]:
-        await update.message.reply_text(
-            f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Usage:</b>\n'
-            f'<code>/send_btn Your message here | JOIN CHANNEL | https://t.me/... | CONTACT OWNER | https://t.me/MK_TRADER586</code>',
-            parse_mode="HTML"
-        )
+        api_send_message(update.message.chat.id, f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Usage:</b> <code>/send_btn Text | BTN | https://t.me/...</code>')
         return
     msg_text = parts[0]
     btn_rows = []
@@ -1207,27 +1265,25 @@ async def send_btn_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             btn_rows.append([btn(b_label, "success", E_DIAMOND, url=b_url)])
         idx += 2
     if not btn_rows:
-        await update.message.reply_text(f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Please provide valid URLs starting with https:// or http://</b>', parse_mode="HTML")
+        api_send_message(update.message.chat.id, f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Please provide valid URLs.</b>')
         return
-    kb = InlineKeyboardMarkup(btn_rows)
     success = failed = 0
     for uid in users:
-        try:
-            await context.bot.send_message(chat_id=uid, text=msg_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        r = api_send_message(uid, msg_text, reply_markup=btn_rows)
+        if r and r.get("ok"):
             success += 1
-            await asyncio.sleep(0.02)
-        except Exception:
-            try:
-                await context.bot.send_message(chat_id=uid, text=html.escape(msg_text), reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        else:
+            r2 = api_send_message(uid, html.escape(msg_text), reply_markup=btn_rows)
+            if r2 and r2.get("ok"):
                 success += 1
-            except Exception:
+            else:
                 failed += 1
-    await update.message.reply_text(
+    api_send_message(
+        update.message.chat.id,
         f'{ce(E_CHECK_GREEN, "✅")} <b>Button Broadcast Sent!</b>\n\n'
         f'{ce(E_PEOPLE_GROUP, "👥")} <b>Total Saved Targets:</b> <code>{len(users)}</code>\n'
         f'{ce(E_SEND_PLANE, "📨")} <b>Success:</b> <code>{success}</code>\n'
-        f'{ce(E_WARN_TRIANGLE, "❌")} <b>Failed:</b> <code>{failed}</code>',
-        parse_mode="HTML"
+        f'{ce(E_WARN_TRIANGLE, "❌")} <b>Failed:</b> <code>{failed}</code>'
     )
 
 
@@ -1249,31 +1305,23 @@ async def forward_channel_posts(update: Update, context: ContextTypes.DEFAULT_TY
             try:
                 await context.bot.copy_message(chat_id=uid, from_chat_id=message.chat.id, message_id=message.message_id, reply_markup=message.reply_markup)
                 sent += 1
-                await asyncio.sleep(0.02)
-            except Exception as ex:
+            except Exception:
                 failed += 1
-                logging.error(f"Forward error to user {uid}: {ex}")
         get_next_count(CHANNEL_POST_COUNTER_KEY)
-        try:
-            await context.bot.send_message(
-                chat_id=ADMIN_USER_ID,
-                text=(
-                    f'{ce(E_CHECK_GREEN, "✅")} <b>Channel Auto-Broadcast Delivered!</b>\n\n'
-                    f'{ce(E_TARGET_RING, "📢")} <b>Channel:</b> {html.escape(message.chat.title or "Broadcast Channel")}\n'
-                    f'{ce(E_PEOPLE_GROUP, "👥")} <b>Total Saved Users:</b> <code>{len(users)}</code>\n'
-                    f'{ce(E_SEND_PLANE, "📨")} <b>Delivered:</b> <code>{sent}</code>\n'
-                    f'{ce(E_WARN_TRIANGLE, "❌")} <b>Blocked/Failed:</b> <code>{failed}</code>'
-                ),
-                parse_mode="HTML"
-            )
-        except Exception:
-            pass
+        api_send_message(
+            ADMIN_USER_ID,
+            f'{ce(E_CHECK_GREEN, "✅")} <b>Channel Auto-Broadcast Delivered!</b>\n\n'
+            f'{ce(E_TARGET_RING, "📢")} <b>Channel:</b> {html.escape(message.chat.title or "Broadcast Channel")}\n'
+            f'{ce(E_PEOPLE_GROUP, "👥")} <b>Total Saved Users:</b> <code>{len(users)}</code>\n'
+            f'{ce(E_SEND_PLANE, "📨")} <b>Delivered:</b> <code>{sent}</code>\n'
+            f'{ce(E_WARN_TRIANGLE, "❌")} <b>Blocked/Failed:</b> <code>{failed}</code>'
+        )
     except Exception as e:
         logging.error(f"Channel forward handler error: {e}")
 
 
 # =====================================================================
-# 🔐 TRADER ID VERIFICATION FLOW
+# 🔐 TRADER ID VERIFICATION FLOW (WITH PROFILE PHOTO)
 # =====================================================================
 async def verify_id_choose_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -1285,14 +1333,14 @@ async def verify_id_choose_handler(update: Update, context: ContextTypes.DEFAULT
         f'{ce(E_TARGET_RING, "🎯")} 𝐒𝐄𝐋𝐄𝐂𝐓 𝐘𝐎𝐔𝐑 𝐓𝐀𝐑𝐆𝐄𝐓 𝐆𝐑𝐎𝐔𝐏 / 𝐂𝐇𝐀𝐍𝐍𝐄𝐋 {ce(E_HEART_RED, "❤️")}\n\n'
         f'<b>Please select where you want to join after Trader ID verification:</b>'
     )
-    kb = InlineKeyboardMarkup([
+    kb = [
         [btn("𝐀𝐋𝐋 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐆𝐑𝐎𝐔𝐏𝐒", "danger", E_CROWN, callback_data="verify_id_all")],
         [btn("𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏", "success", E_DIAMOND, callback_data="verify_id_vip")],
         [btn("𝐃𝐀𝐈𝐋𝐘 𝟑 𝐒𝐓𝐄𝐏 𝐂𝐎𝐌𝐏𝐎𝐔𝐍𝐃𝐈𝐍𝐆", "primary", E_BTN_COMPOUND_BOLT, callback_data="verify_id_compound")],
         [btn("𝟑𝟎$ 𝐓𝐎 𝟓𝟎𝟎$ 𝐈𝐍 𝟕 𝐃𝐀𝐘𝐒 𝐕𝐈𝐏 𝐂𝐇𝐀𝐋𝐋𝐄𝐍𝐆𝐄", "success", E_TROPHY_CUP, callback_data="verify_id_tournament")],
         [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "danger", E_FOUR_STARS, callback_data="back_home")],
-    ])
-    await context.bot.edit_message_text(text=text, chat_id=query.message.chat.id, message_id=query.message.message_id, reply_markup=kb, parse_mode="HTML")
+    ]
+    api_edit_message_text(query.message.chat.id, query.message.message_id, text, reply_markup=kb)
 
 
 async def verify_id_start_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1318,12 +1366,13 @@ async def verify_id_start_handler(update: Update, context: ContextTypes.DEFAULT_
         f'<b>Please reply to this message with your 8-digit Quotex Trader ID.</b>\n\n'
         f'<i>(Example: <code>12345678</code>)</i>'
     )
-    kb = InlineKeyboardMarkup([
+    kb = [
         [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
         [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-    ])
-    sent = await context.bot.send_message(chat_id=query.message.chat.id, text=text, reply_markup=kb, parse_mode="HTML")
-    context.user_data["verify_prompt_msg_id"] = sent.message_id
+    ]
+    sent = api_send_message(query.message.chat.id, text, reply_markup=kb)
+    if sent and sent.get("ok") and sent.get("result"):
+        context.user_data["verify_prompt_msg_id"] = sent["result"].get("message_id")
 
 
 async def receive_trader_id_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1343,16 +1392,10 @@ async def receive_trader_id_handler(update: Update, context: ContextTypes.DEFAUL
     set_trader_record(user.id, "PENDING", access_key)
     trader_id = html.escape(text_input)
 
-    try:
-        await update.message.delete()
-    except Exception:
-        pass
+    api_delete_message(user.id, update.message.message_id)
     prompt_msg_id = context.user_data.pop("verify_prompt_msg_id", None)
     if prompt_msg_id:
-        try:
-            await context.bot.delete_message(chat_id=user.id, message_id=prompt_msg_id)
-        except Exception:
-            pass
+        api_delete_message(user.id, prompt_msg_id)
 
     verify_channel_msg = (
         f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
@@ -1367,14 +1410,15 @@ async def receive_trader_id_handler(update: Update, context: ContextTypes.DEFAUL
         f'{ce(E_WARN_TRIANGLE, "❌")} <b>Reject User:</b> <code>/reject {user.id}</code>\n\n'
         f'{ce(E_PIN_DOT, "👇")} <b>Click below to chat with user or open bot:</b>'
     )
-    admin_kb = InlineKeyboardMarkup([
+    admin_kb = [
         [btn("𝐂𝐇𝐀𝐓 𝐖𝐈𝐓𝐇 𝐔𝐒𝐄𝐑", "primary", E_CHAT_BUBBLE, url=f"tg://user?id={user.id}")],
-        [btn("𝐎𝐏𝐄𝐍 𝐓𝐇𝐄 𝐁𝐎𝐓", "success", E_CROWN, url=f"https://t.me/{BOT_USERNAME.lstrip('@')}")],
-    ])
-    try:
-        await context.bot.send_message(chat_id=VERIFY_CHANNEL_ID, text=verify_channel_msg, reply_markup=admin_kb, parse_mode="HTML")
-    except Exception as e:
-        logging.error(f"Verify channel send error: {e}")
+        [btn("𝐎𝐏𝐄𝐍 𝐓𝐇𝐄 𝐁𝐎𝐓", "success", E_BOT_ICON, url=f"https://t.me/{BOT_USERNAME.lstrip('@')}")],
+    ]
+    photo_id = api_get_user_profile_photo_id(user.id)
+    if photo_id:
+        api_send_photo(VERIFY_CHANNEL_ID, photo_id, caption=verify_channel_msg, reply_markup=admin_kb)
+    else:
+        api_send_message(VERIFY_CHANNEL_ID, verify_channel_msg, reply_markup=admin_kb)
 
     user_success_text = (
         f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
@@ -1390,15 +1434,15 @@ async def receive_trader_id_handler(update: Update, context: ContextTypes.DEFAUL
         f'<b>Want direct support from the owner? Tap the button below to get in touch!</b> {ce(E_CROWN, "👑")}\n\n'
         f'{ce(E_SOON_BADGE, "🔜")} 𝐖𝐀𝐈𝐓𝐈𝐍𝐆 𝐅𝐎𝐑 𝐑𝐄𝐕𝐈𝐄𝐖 {ce(E_HEART_RED, "❤️")}'
     )
-    user_kb = InlineKeyboardMarkup([
+    user_kb = [
         [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
         [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
-    ])
-    await context.bot.send_message(chat_id=user.id, text=user_success_text, reply_markup=user_kb, parse_mode="HTML")
+    ]
+    api_send_message(user.id, user_success_text, reply_markup=user_kb)
 
 
 # =====================================================================
-# 📄 BUTTON CALLBACK HANDLER (ALL FULL-DETAIL SECTIONS INCLUDED)
+# 📄 BUTTON CALLBACK HANDLER
 # =====================================================================
 async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -1414,35 +1458,16 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
     if data == "admin_refresh_stats":
         if not query.from_user or query.from_user.id != ADMIN_USER_ID:
             return
-        try:
-            await context.bot.edit_message_text(
-                build_stats_message(get_full_activity_stats()),
-                chat_id=chat_id,
-                message_id=message_id,
-                reply_markup=_stats_refresh_keyboard(),
-                parse_mode="HTML"
-            )
-        except Exception:
-            pass
+        api_edit_message_text(chat_id, message_id, build_stats_message(get_full_activity_stats()), reply_markup=_stats_refresh_keyboard())
 
     elif data == "pending_open_dashboard":
-        try:
-            await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
-        except Exception:
-            pass
-        await context.bot.send_message(
-            chat_id=chat_id,
-            text=build_welcome_message(user_display),
-            reply_markup=main_menu_keyboard(),
-            parse_mode="HTML",
-            disable_web_page_preview=True
-        )
+        api_delete_message(chat_id, message_id)
+        api_send_message(chat_id, build_welcome_message(user_display), reply_markup=main_menu_keyboard())
 
     elif data == "otc_live":
         sig = analyze_market_setup("otc")
         acc = get_accuracy_summary()
         bars_ico = ce(E_BTN_OTC_BARS, "📊")
-
         resp_text = (
             f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
             f'{bars_ico} 𝐎𝐓𝐂 𝐋𝐈𝐕𝐄 𝐒𝐈𝐆𝐍𝐀𝐋𝐒 𝐄𝐍𝐆𝐈𝐍𝐄 {bars_ico}\n\n'
@@ -1458,17 +1483,16 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_CROWN, "👤")} 𝐀𝐧𝐚𝐥𝐲𝐬𝐭: @MK_TRADER586 {ce(E_CROWN, "👑")}\n\n'
             f'{ce(E_PIN_DOT, "👇")} <b>Rate your trade performance below:</b>'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐖𝐈𝐍 (𝐈𝐓𝐌)", "success", E_CHECK_GREEN, callback_data="signal_win"), btn("𝐋𝐎𝐒𝐒 (𝐎𝐓𝐌)", "danger", E_WARN_TRIANGLE, callback_data="signal_loss")],
             [btn("𝐆𝐄𝐍𝐄𝐑𝐀𝐓𝐄 𝐍𝐄𝐖 𝐒𝐈𝐆𝐍𝐀𝐋", "primary", E_LIGHTNING, callback_data="otc_live")],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
-        ])
-        await context.bot.send_message(chat_id=chat_id, text=resp_text, reply_markup=kb, parse_mode="HTML")
+        ]
+        api_send_message(chat_id, resp_text, reply_markup=kb)
 
     elif data == "analysis_signals":
         sig = analyze_market_setup("analysis")
         acc = get_accuracy_summary()
-
         resp_text = (
             f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
             f'{ce(E_FOUR_STARS, "📈")} 𝐀𝐍𝐀𝐋𝐘𝐒𝐈𝐒 𝐒𝐈𝐆𝐍𝐀𝐋𝐒 𝐇𝐔𝐁 {ce(E_FOUR_STARS, "📈")}\n\n'
@@ -1483,12 +1507,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_CROWN, "👤")} 𝐀𝐧𝐚𝐥𝐲𝐬𝐭: @MK_TRADER586 {ce(E_CROWN, "👑")}\n\n'
             f'{ce(E_PIN_DOT, "👇")} <b>Rate your trade performance below:</b>'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐖𝐈𝐍 (𝐈𝐓𝐌)", "success", E_CHECK_GREEN, callback_data="signal_win"), btn("𝐋𝐎𝐒𝐒 (𝐎𝐓𝐌)", "danger", E_WARN_TRIANGLE, callback_data="signal_loss")],
             [btn("𝐆𝐄𝐍𝐄𝐑𝐀𝐓𝐄 𝐍𝐄𝐖 𝐒𝐈𝐆𝐍𝐀𝐋", "primary", E_LIGHTNING, callback_data="analysis_signals")],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
-        ])
-        await context.bot.send_message(chat_id=chat_id, text=resp_text, reply_markup=kb, parse_mode="HTML")
+        ]
+        api_send_message(chat_id, resp_text, reply_markup=kb)
 
     elif data == "future_signals":
         now_pkt = get_pkt_now()
@@ -1498,16 +1522,11 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
         dn_ico = ce(E_DOWN_TREND, "📉")
         tm_ico = ce(E_STOPWATCH, "🕒")
         dm_ico = ce(E_DIAMOND, "💎")
-
         lines = []
         for idx, (mins, (pair, direction, note)) in enumerate(zip(offsets, picked), start=1):
             slot_time = (now_pkt + datetime.timedelta(minutes=mins)).strftime("%I:%M %p")
             d_ico = up_ico if "UP" in direction else dn_ico
-            lines.append(
-                f'<b>{idx}.</b> {tm_ico} <b>{slot_time}</b> | {dm_ico} <b>{pair}</b> | {d_ico} <b>{direction}</b>\n'
-                f'    <i>({html.escape(note)})</i>'
-            )
-
+            lines.append(f'<b>{idx}.</b> {tm_ico} <b>{slot_time}</b> | {dm_ico} <b>{pair}</b> | {d_ico} <b>{direction}</b>\n    <i>({html.escape(note)})</i>')
         resp_text = (
             f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
             f'{ce(E_SHOOTING_STAR, "🔮")} 𝟖 𝐅𝐔𝐓𝐔𝐑𝐄 𝐒𝐈𝐆𝐍𝐀𝐋𝐒 𝐒𝐂𝐇𝐄𝐃𝐔𝐋𝐄 {ce(E_SHOOTING_STAR, "🔮")}\n\n'
@@ -1517,11 +1536,11 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             + f'\n\n{ce(E_CROWN, "👤")} 𝐀𝐧𝐚𝐥𝐲𝐬𝐭: @MK_TRADER586 {ce(E_CROWN, "👑")}\n\n'
             f'{ce(E_WARN_TRIANGLE, "⚠️")} 𝐍𝐨𝐭𝐞: <b>Follow strict risk management and prepare your entries ahead of time.</b>'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐑𝐄𝐅𝐑𝐄𝐒𝐇 𝐒𝐂𝐇𝐄𝐃𝐔𝐋𝐄", "primary", E_LIGHTNING, callback_data="future_signals")],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
-        ])
-        await context.bot.send_message(chat_id=chat_id, text=resp_text, reply_markup=kb, parse_mode="HTML")
+        ]
+        api_send_message(chat_id, resp_text, reply_markup=kb)
 
     elif data == "compound_calc":
         resp_text = (
@@ -1531,11 +1550,11 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             + format_compounding_breakdown(10.0, 85.0)
             + f'\n\n<i>(Custom Amount: Send <code>/calc 30 85</code> anytime)</i>'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐃𝐀𝐈𝐋𝐘 𝟑-𝐒𝐓𝐄𝐏 𝐂𝐎𝐌𝐏𝐎𝐔𝐍𝐃𝐈𝐍𝐆", "success", E_BTN_COMPOUND_BOLT, callback_data="daily_compounding"), btn("$𝟑𝟎 𝐓𝐎 $𝟓𝟎𝟎 𝐓𝐎𝐔𝐑𝐍𝐀𝐌𝐄𝐍𝐓", "primary", E_MEDAL_RIBBON, callback_data="tour_challenge")],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data in ("accuracy_alerts_hub", "toggle_session_alerts"):
         uid = query.from_user.id if query.from_user else chat_id
@@ -1543,11 +1562,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             toggle_user_alerts(uid)
         alerts_on = is_alerts_enabled(uid)
         acc = get_accuracy_summary()
-        alert_status_text = (
-            f'{ce(E_CHECK_GREEN, "✅")} <b>ON (Session Reminders Active)</b>'
-            if alerts_on
-            else f'{ce(E_BTN_DEL_CROSS, "❌")} <b>OFF (Session Reminders Paused)</b>'
-        )
+        alert_status_text = f'{ce(E_CHECK_GREEN, "✅")} <b>ON (Session Reminders Active)</b>' if alerts_on else f'{ce(E_BTN_DEL_CROSS, "❌")} <b>OFF (Session Reminders Paused)</b>'
         resp_text = (
             f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
             f'{ce(E_BELL_GOLD, "🔔")} 𝐒𝐈𝐆𝐍𝐀𝐋 𝐀𝐂𝐂𝐔𝐑𝐀𝐂𝐘 & 𝐒𝐄𝐒𝐒𝐈𝐎𝐍 𝐀𝐋𝐄𝐑𝐓𝐒 {ce(E_BELL_GOLD, "🔔")}\n\n'
@@ -1557,12 +1572,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_BELL_GOLD, "🔔")} <b>Session Alerts Status:</b> {alert_status_text}\n\n'
             f'{ce(E_FOUR_STARS, "✨")} <b>Your alert preference and win/loss stats are saved permanently in Upstash Redis.</b>'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐓𝐔𝐑𝐍 𝐀𝐋𝐄𝐑𝐓𝐒 𝐎𝐅𝐅" if alerts_on else "𝐓𝐔𝐑𝐍 𝐀𝐋𝐄𝐑𝐓𝐒 𝐎𝐍", "danger" if alerts_on else "success", E_BTN_DEL_CROSS if alerts_on else E_BELL_GOLD, callback_data="toggle_session_alerts")],
             [btn("𝐌.𝐊 𝐃𝐀𝐈𝐋𝐘 𝐒𝐄𝐒𝐒𝐈𝐎𝐍𝐒 𝐓𝐈𝐌𝐈𝐍𝐆𝐒", "primary", E_BTN_SESSION_CAL, callback_data="session_timings")],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "ai_signals_pro":
         resp_text = (
@@ -1582,12 +1597,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏 𝐎𝐑 𝐑𝐄𝐀𝐃𝐘 𝐓𝐎 𝐏𝐀𝐘?\n'
             f'<b>Tap the "𝐏𝐀𝐘𝐌𝐄𝐍𝐓" or "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 𝐋𝐈𝐍𝐊", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐏𝐀𝐘𝐌𝐄𝐍𝐓", "primary", E_MEDAL_RIBBON, url=ADMIN_USERNAME), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "future_list":
         resp_text = (
@@ -1603,11 +1618,11 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_LINK_CHAIN, "🔗")} 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐑𝐄𝐆𝐈𝐒𝐓𝐑𝐀𝐓𝐈𝐎𝐍 𝐋𝐈𝐍𝐊:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏?\n<b>Tap the "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below for direct assistance!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐓𝐑𝐀𝐃𝐈𝐍𝐆 𝐆𝐔𝐈𝐃𝐀𝐍𝐂𝐄", "primary", E_MIC_STAGE, callback_data="trading_guidance")],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "personal_sessions":
         resp_text = (
@@ -1622,13 +1637,13 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_FIRE, "🔥")} 𝐘𝐎𝐔𝐑 𝐒𝐄𝐒𝐒𝐈𝐎𝐍. 𝐘𝐎𝐔𝐑 𝐆𝐔𝐈𝐃𝐀𝐍𝐂𝐄. 𝐘𝐎𝐔𝐑 𝐋𝐄𝐀𝐑𝐍𝐈𝐍𝐆.\n\n'
             f'{ce(E_PIN_DOT, "👇")} 𝐂𝐋𝐈𝐂𝐊 𝐁𝐄𝐋𝐎𝐖 𝐓𝐎 𝐔𝐍𝐋𝐎𝐂𝐊 𝐕𝐈𝐏 𝐃𝐄𝐓𝐀𝐈𝐋𝐒 𝐎𝐑 𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐅𝐎𝐑 𝐘𝐎𝐔𝐑 𝐏𝐄𝐑𝐒𝐎𝐍𝐀𝐋 𝐒𝐄𝐒𝐒𝐈𝐎𝐍:'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐅𝐎𝐑 𝐏𝐄𝐑𝐒𝐎𝐍𝐀𝐋 𝐒𝐄𝐒𝐒𝐈𝐎𝐍", "primary", E_CHAT_BUBBLE, url=ADMIN_USERNAME)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "loss_recovery":
         resp_text = (
@@ -1643,12 +1658,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_DIAMOND, "💎")} 𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 — 𝐏𝐄𝐑𝐒𝐎𝐍𝐀𝐋 𝐆𝐔𝐈𝐃𝐀𝐍𝐂𝐄\n\n'
             f'{ce(E_PIN_DOT, "👇")} 𝐂𝐋𝐈𝐂𝐊 𝐁𝐄𝐋𝐎𝐖 𝐓𝐎 𝐄𝐗𝐏𝐋𝐎𝐑𝐄 𝐕𝐈𝐏 𝐑𝐄𝐂𝐎𝐕𝐄𝐑𝐘 𝐒𝐄𝐒𝐒𝐈𝐎𝐍𝐒 𝐎𝐑 𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐓𝐇𝐄 𝐎𝐖𝐍𝐄𝐑'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "how_to_create":
         resp_text = (
@@ -1663,12 +1678,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_LINK_CHAIN, "🔗")} 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐑𝐄𝐆𝐈𝐒𝐓𝐑𝐀𝐓𝐈𝐎𝐍 𝐋𝐈𝐍𝐊:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏? <b>Tap the "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below to message support directly!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "vip_joining":
         resp_text = (
@@ -1685,12 +1700,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_LINK_CHAIN, "🔗")} 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐑𝐄𝐆𝐈𝐒𝐓𝐑𝐀𝐓𝐈𝐎𝐍 𝐋𝐈𝐍𝐊:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏? <b>Tap the "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below for direct assistance!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "success", E_CHECK_GREEN, callback_data="verify_id_vip"), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "trading_rules":
         resp_text = (
@@ -1703,11 +1718,11 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_SHOOTING_STAR, "📊")} 𝐂𝐀𝐏𝐈𝐓𝐀𝐋 𝐏𝐑𝐎𝐓𝐄𝐂𝐓𝐈𝐎𝐍: <b>Never risk more than 2% to 5% of your total account balance on a single trade.</b>\n\n'
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏? <b>Tap the "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below for direct assistance!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME), btn("𝐕𝐈𝐏 𝐉𝐎𝐈𝐍𝐈𝐍𝐆", "success", E_DIAMOND, callback_data="vip_joining")],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "mk_premium_vip":
         resp_text = (
@@ -1725,12 +1740,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_LINK_CHAIN, "🔗")} 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐑𝐄𝐆𝐈𝐒𝐓𝐑𝐀𝐓𝐈𝐎𝐍 𝐋𝐈𝐍𝐊:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏? <b>Tap the "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below for direct assistance!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "success", E_CHECK_GREEN, callback_data="verify_id_vip"), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "daily_compounding":
         resp_text = (
@@ -1753,12 +1768,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'1. {ce(E_LINK_CHAIN, "🔗")} 𝐑𝐄𝐆𝐈𝐒𝐓𝐄𝐑 𝐘𝐎𝐔𝐑 𝐀𝐂𝐂𝐎𝐔𝐍𝐓:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'2. {ce(E_CHECK_GREEN, "✅")} 𝐃𝐄𝐏𝐎𝐒𝐈𝐓 & 𝐒𝐄𝐍𝐃 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃: <b>Tap the "𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃" button below!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_compound"), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "tour_challenge":
         resp_text = (
@@ -1781,12 +1796,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'1. {ce(E_LINK_CHAIN, "🔗")} 𝐑𝐄𝐆𝐈𝐒𝐓𝐄𝐑 𝐘𝐎𝐔𝐑 𝐀𝐂𝐂𝐎𝐔𝐍𝐓:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'2. {ce(E_CHECK_GREEN, "✅")} 𝐃𝐄𝐏𝐎𝐒𝐈𝐓 $𝟑𝟎 & 𝐒𝐄𝐍𝐃 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃: <b>Tap the "𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃" button below!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_tournament"), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "session_timings":
         tm_ico = ce(E_STOPWATCH, "🕒")
@@ -1810,12 +1825,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_BEACON_RED, "🔔")} 𝐍𝐎𝐓𝐈𝐅𝐈𝐂𝐀𝐓𝐈𝐎𝐍 𝐀𝐋𝐄𝐑𝐓: <b>Turn on channel notifications to receive instant alerts before each session goes live!</b>\n\n'
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏? <b>Tap the "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below for direct support!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME), btn("𝐉𝐎𝐈𝐍 𝐂𝐇𝐀𝐍𝐍𝐄𝐋", "primary", E_TARGET_RING, url=CHANNEL_LINK)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "acc_deleting":
         resp_text = (
@@ -1829,13 +1844,13 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_LINK_CHAIN, "🔗")} 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐑𝐄𝐆𝐈𝐒𝐓𝐑𝐀𝐓𝐈𝐎𝐍 𝐋𝐈𝐍𝐊:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏? <b>Tap the "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below for direct assistance!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐇𝐎𝐖 𝐓𝐎 𝐉𝐎𝐈𝐍 𝐕𝐈𝐏", "primary", E_DIAMOND, callback_data="vip_joining")],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "acc_creation_guidance":
         resp_text = (
@@ -1849,12 +1864,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_LINK_CHAIN, "🔗")} 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐑𝐄𝐆𝐈𝐒𝐓𝐑𝐀𝐓𝐈𝐎𝐍 𝐋𝐈𝐍𝐊:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏? <b>Tap the "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below for direct assistance!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "trading_guidance":
         resp_text = (
@@ -1869,13 +1884,13 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_STOPWATCH, "🔮")} 𝐅𝐔𝐓𝐔𝐑𝐄 𝐋𝐈𝐒𝐓 & 𝐀𝐃𝐕𝐀𝐍𝐂𝐄𝐃 𝐓𝐎𝐎𝐋𝐒: <b>Explore market session timings, OTC asset directories, and technical expiry strategies.</b>\n\n'
             f'{ce(E_PIN_DOT, "👇")} 𝐒𝐄𝐋𝐄𝐂𝐓 𝐀𝐍𝐘 𝐎𝐏𝐓𝐈𝐎𝐍 𝐅𝐑𝐎𝐌 𝐓𝐇𝐄 𝐌𝐄𝐍𝐔 𝐁𝐄𝐋𝐎𝐖:'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐕𝐈𝐏 𝐉𝐎𝐈𝐍𝐈𝐍𝐆", "success", E_DIAMOND, callback_data="vip_joining"), btn("𝐏𝐄𝐑𝐒𝐎𝐍𝐀𝐋 𝐒𝐄𝐒𝐒𝐈𝐎𝐍𝐒", "primary", E_CROWN, callback_data="personal_sessions")],
             [btn("𝐋𝐎𝐒𝐒 𝐑𝐄𝐂𝐎𝐕𝐄𝐑𝐘", "danger", E_SHIELD_BADGE, callback_data="loss_recovery"), btn("𝐎𝐓𝐂 𝐒𝐈𝐆𝐍𝐀𝐋𝐒", "primary", E_FIRE, callback_data="otc_live")],
             [btn("𝐀𝐍𝐀𝐋𝐘𝐒𝐈𝐒", "success", E_FOUR_STARS, callback_data="analysis_signals"), btn("𝐅𝐔𝐓𝐔𝐑𝐄", "primary", E_STOPWATCH, callback_data="future_signals")],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data == "tournament_joining":
         resp_text = (
@@ -1888,12 +1903,12 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_LINK_CHAIN, "🔗")} 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐑𝐄𝐆𝐈𝐒𝐓𝐑𝐀𝐓𝐈𝐎𝐍 𝐋𝐈𝐍𝐊:\n{QUOTEX_LINK} {ce(E_SHOOTING_STAR, "🌐")}\n\n'
             f'{ce(E_CHAT_BUBBLE, "💬")} 𝐍𝐄𝐄𝐃 𝐇𝐄𝐋𝐏? <b>Tap the "𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑" button below for direct assistance!</b> {ce(E_CHECK_GREEN, "✅")}'
         )
-        kb = InlineKeyboardMarkup([
+        kb = [
             [btn("𝐂𝐑𝐄𝐀𝐓𝐄 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
             [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_tournament"), btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
             [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
-        ])
-        await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        ]
+        api_edit_message_text(chat_id, message_id, resp_text, reply_markup=kb)
 
     elif data in ("signal_win", "signal_loss"):
         if data == "signal_win":
@@ -1911,28 +1926,17 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'<b>Updated Accuracy:</b> <b>{acc["win_rate"]}% ({acc["wins"]}W / {acc["losses"]}L)</b>\n'
             f'<b>Thank you for helping us track signal accuracy and improve community performance.</b>'
         )
-        kb = InlineKeyboardMarkup([[btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")]])
-        await context.bot.edit_message_text(feedback_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        api_edit_message_text(chat_id, message_id, feedback_text, reply_markup=[[btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")]])
 
     elif data == "back_home":
-        await context.bot.edit_message_text(
-            build_welcome_message(user_display),
-            chat_id=chat_id,
-            message_id=message_id,
-            reply_markup=main_menu_keyboard(),
-            parse_mode="HTML",
-            disable_web_page_preview=True
-        )
+        api_edit_message_text(chat_id, message_id, build_welcome_message(user_display), reply_markup=main_menu_keyboard())
 
     elif data == "back_home_delete":
-        try:
-            await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
-        except Exception:
-            pass
+        api_delete_message(chat_id, message_id)
 
 
 # =====================================================================
-# 🚀 VERCEL SERVERLESS WEBHOOK HANDLER (FRESH LOOP PER REQUEST)
+# 🚀 VERCEL SERVERLESS WEBHOOK HANDLER
 # =====================================================================
 def _build_fresh_app() -> Application:
     app = Application.builder().token(TELEGRAM_BOT_TOKEN).updater(None).build()
