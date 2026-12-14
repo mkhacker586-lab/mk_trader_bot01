@@ -51,6 +51,7 @@ def _clean_webhook_url(raw_url: str) -> str:
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "8675031763:AAEsL37hYCs0hMcRdbKzMtqgzyK0AIU6_Bw").strip()
 BOT_NAME = "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓"
 BOT_USERNAME = "@MK_TRADER01_BOT"
+BOT_KEY_PREFIX = os.environ.get("BOT_KEY_PREFIX", "mk_trader01_bot").strip()
 WEBHOOK_URL = _clean_webhook_url(os.environ.get("WEBHOOK_URL", "https://mk-trader-bot01.vercel.app/api/bot"))
 LOG_CHANNEL_ID = _env_int("LOG_CHANNEL_ID", -1003724080321)
 VERIFY_CHANNEL_ID = _env_int("VERIFY_CHANNEL_ID", -1003873965542)
@@ -164,29 +165,29 @@ E_LOCK_BLUE = "5296369303661067030"
 
 WAITING_FOR_TRADER_ID = 1
 
-# Permanent Redis Keys (NEVER RESET)
-JOIN_COUNTER_KEY = "mk_bot:join_counter"
-START_COUNTER_KEY = "mk_bot:start_counter"
-USERS_SET_KEY = "mk_bot:users_set"
-JOIN_USERS_SET_KEY = "mk_bot:join_users_set"
-START_USERS_SET_KEY = "mk_bot:start_users_set"
-USERS_META_HASH_KEY = "mk_bot:users_meta"
-WIN_COUNTER_KEY = "mk_bot:signal_wins"
-LOSS_COUNTER_KEY = "mk_bot:signal_losses"
-ALERTS_OPT_OUT_KEY = "mk_bot:alerts_off_users"
-VERIFIED_USERS_HASH_KEY = "mk_bot:verified_traders"
-CHANNEL_POST_COUNTER_KEY = "mk_bot:channel_posts_sent"
-PROCESSED_POSTS_SET_KEY = "mk_bot:processed_channel_posts"
+# Isolated Redis Keys per Bot (NEVER CROSS-TALK BETWEEN BOTS)
+JOIN_COUNTER_KEY = f"{BOT_KEY_PREFIX}:join_counter"
+START_COUNTER_KEY = f"{BOT_KEY_PREFIX}:start_counter"
+USERS_SET_KEY = f"{BOT_KEY_PREFIX}:users_set"
+JOIN_USERS_SET_KEY = f"{BOT_KEY_PREFIX}:join_users_set"
+START_USERS_SET_KEY = f"{BOT_KEY_PREFIX}:start_users_set"
+USERS_META_HASH_KEY = f"{BOT_KEY_PREFIX}:users_meta"
+WIN_COUNTER_KEY = f"{BOT_KEY_PREFIX}:signal_wins"
+LOSS_COUNTER_KEY = f"{BOT_KEY_PREFIX}:signal_losses"
+ALERTS_OPT_OUT_KEY = f"{BOT_KEY_PREFIX}:alerts_off_users"
+VERIFIED_USERS_HASH_KEY = f"{BOT_KEY_PREFIX}:verified_traders"
+CHANNEL_POST_COUNTER_KEY = f"{BOT_KEY_PREFIX}:channel_posts_sent"
+PROCESSED_POSTS_SET_KEY = f"{BOT_KEY_PREFIX}:processed_channel_posts"
 
-# Fallback /tmp paths (only if Redis is not configured)
-JOIN_COUNTER_FILE = "/tmp/join_counter_mk.txt"
-START_COUNTER_FILE = "/tmp/start_counter_mk.txt"
-USERS_DB_FILE = "/tmp/users_db_mk.json"
-WIN_COUNTER_FILE = "/tmp/win_counter_mk.txt"
-LOSS_COUNTER_FILE = "/tmp/loss_counter_mk.txt"
-ALERTS_OFF_FILE = "/tmp/alerts_off_mk.json"
-VERIFIED_USERS_FILE = "/tmp/verified_traders_mk.json"
-PERIOD_COUNTS_FILE = "/tmp/period_counts_mk.json"
+# Isolated Fallback /tmp paths per Bot
+JOIN_COUNTER_FILE = f"/tmp/join_counter_{BOT_KEY_PREFIX}.txt"
+START_COUNTER_FILE = f"/tmp/start_counter_{BOT_KEY_PREFIX}.txt"
+USERS_DB_FILE = f"/tmp/users_db_{BOT_KEY_PREFIX}.json"
+WIN_COUNTER_FILE = f"/tmp/win_counter_{BOT_KEY_PREFIX}.txt"
+LOSS_COUNTER_FILE = f"/tmp/loss_counter_{BOT_KEY_PREFIX}.txt"
+ALERTS_OFF_FILE = f"/tmp/alerts_off_{BOT_KEY_PREFIX}.json"
+VERIFIED_USERS_FILE = f"/tmp/verified_traders_{BOT_KEY_PREFIX}.json"
+PERIOD_COUNTS_FILE = f"/tmp/period_counts_{BOT_KEY_PREFIX}.json"
 
 OTC_ASSETS = [
     "USD/PHP (OTC)",
@@ -314,7 +315,7 @@ def _key_to_redis_and_file(key_or_file: str):
     if key_or_file == LOSS_COUNTER_KEY or "loss" in key_or_file:
         return LOSS_COUNTER_KEY, LOSS_COUNTER_FILE
     if key_or_file == CHANNEL_POST_COUNTER_KEY:
-        return CHANNEL_POST_COUNTER_KEY, "/tmp/channel_posts_mk.txt"
+        return CHANNEL_POST_COUNTER_KEY, f"/tmp/channel_posts_{BOT_KEY_PREFIX}.txt"
     return START_COUNTER_KEY, START_COUNTER_FILE
 
 
@@ -393,12 +394,12 @@ def increment_activity_counters(event_type: str) -> dict:
 
     if event_type == "join":
         life_key = JOIN_COUNTER_KEY
-        month_key = f"mk_bot:join_monthly:{month_str}"
-        day_key = f"mk_bot:join_daily:{day_str}"
+        month_key = f"{BOT_KEY_PREFIX}:join_monthly:{month_str}"
+        day_key = f"{BOT_KEY_PREFIX}:join_daily:{day_str}"
     else:
         life_key = START_COUNTER_KEY
-        month_key = f"mk_bot:start_monthly:{month_str}"
-        day_key = f"mk_bot:start_daily:{day_str}"
+        month_key = f"{BOT_KEY_PREFIX}:start_monthly:{month_str}"
+        day_key = f"{BOT_KEY_PREFIX}:start_daily:{day_str}"
 
     if redis_enabled():
         res = redis_pipeline([
@@ -436,11 +437,11 @@ def get_full_activity_stats() -> dict:
 
     keys = [
         START_COUNTER_KEY,
-        f"mk_bot:start_monthly:{month_str}",
-        f"mk_bot:start_daily:{day_str}",
+        f"{BOT_KEY_PREFIX}:start_monthly:{month_str}",
+        f"{BOT_KEY_PREFIX}:start_daily:{day_str}",
         JOIN_COUNTER_KEY,
-        f"mk_bot:join_monthly:{month_str}",
-        f"mk_bot:join_daily:{day_str}",
+        f"{BOT_KEY_PREFIX}:join_monthly:{month_str}",
+        f"{BOT_KEY_PREFIX}:join_daily:{day_str}",
         WIN_COUNTER_KEY,
         LOSS_COUNTER_KEY,
         CHANNEL_POST_COUNTER_KEY,
@@ -493,11 +494,11 @@ def get_full_activity_stats() -> dict:
         "join_unique_users": 0,
         "alerts_active_users": len(local_u),
         "start_lifetime": int(p.get(START_COUNTER_KEY, _read_local_int(START_COUNTER_FILE))),
-        "start_monthly": int(p.get(f"mk_bot:start_monthly:{month_str}", 0)),
-        "start_daily": int(p.get(f"mk_bot:start_daily:{day_str}", 0)),
+        "start_monthly": int(p.get(f"{BOT_KEY_PREFIX}:start_monthly:{month_str}", 0)),
+        "start_daily": int(p.get(f"{BOT_KEY_PREFIX}:start_daily:{day_str}", 0)),
         "join_lifetime": int(p.get(JOIN_COUNTER_KEY, _read_local_int(JOIN_COUNTER_FILE))),
-        "join_monthly": int(p.get(f"mk_bot:join_monthly:{month_str}", 0)),
-        "join_daily": int(p.get(f"mk_bot:join_daily:{day_str}", 0)),
+        "join_monthly": int(p.get(f"{BOT_KEY_PREFIX}:join_monthly:{month_str}", 0)),
+        "join_daily": int(p.get(f"{BOT_KEY_PREFIX}:join_daily:{day_str}", 0)),
         "wins": wins,
         "losses": losses,
         "win_rate": win_rate,
@@ -1007,7 +1008,7 @@ def main_menu_keyboard():
 
 
 # ==========================================
-# 🎯 JOIN REQUEST HANDLER (10,000% PROFIT BOOST POST)
+# 🎯 JOIN REQUEST HANDLER (10,000% PROFIT BOOST POST + CUSTOM EMOJIS)
 # ==========================================
 async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     req = update.chat_join_request
@@ -1019,14 +1020,12 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
         save_user_permanent(user, "join")
     await send_data_to_log_channel(update, context, "Channel Join Request")
 
-    real_user_name = html.escape(user.first_name if user and user.first_name else "Trader")
-
     pending_msg = (
         f'{ce(E_FIRE, "🔥")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐑𝐎𝐅𝐈𝐓 𝐁𝐎𝐎𝐒𝐓 — 𝐕𝐈𝐏 𝐄𝐍𝐓𝐑𝐘 𝐎𝐏𝐄𝐍 𝐍𝐎𝐖! {ce(E_FIRE, "🔥")}\n\n'
-        f'{ce(E_CHAT_BUBBLE, "💬")} 𝐇𝐞𝐲 𝐓𝐡𝐞𝐫𝐞, {real_user_name}\n'
+        f'{ce(E_CHAT_BUBBLE, "💬")} 𝐇𝐞𝐲 𝐓𝐡𝐞𝐫𝐞, !\n'
         f'{ce(E_CROWN, "👑")} 𝐖𝐞𝐥𝐜𝐨𝐦𝐞 𝐓𝐨 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 {ce(E_HEART_RED, "❤️")}\n\n'
         f'{ce(E_LIGHTNING, "⚡")} 𝐖𝐇𝐀𝐓 𝐘𝐎𝐔 𝐆𝐄𝐓 𝐈𝐍𝐒𝐈𝐃𝐄 𝐕𝐈𝐏:\n'
-        f'{ce(E_CHECK_GREEN, "✅")} 𝟏𝟎 𝐅𝐫𝐞𝐞 𝐐𝐮𝐨𝐭𝐞𝐱 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐓𝐨 𝐒𝐭𝐚𝐫𝐭 {ce(E_FOUR_STARS, "🌟")}\n'
+        f'{ce(E_CHECK_GREEN, "✅")} 𝟏𝟎 𝐅𝐫𝐞𝐞 𝐐𝐮𝐨𝐭𝐞𝐱 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐓𝐨 𝐒𝐭𝐚𝐫𝐭 {ce(E_SHOOTING_STAR, "🌟")}\n'
         f'{ce(E_FOUR_STARS, "✨")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐫𝐨𝐟𝐢𝐭 𝐏𝐮𝐬𝐡 & 𝐍𝐨𝐧-𝐒𝐭𝐨𝐩 𝐒𝐮𝐫𝐞𝐬𝐡𝐨𝐭𝐬 {ce(E_DIAMOND, "💎")}\n'
         f'{ce(E_SHIELD_BLUE, "🛡️")} 𝐒𝐦𝐚𝐫𝐭 𝐑𝐢𝐬𝐤 𝐂𝐨𝐧𝐭𝐫𝐨𝐥 & 𝐒𝐭𝐞𝐩-𝐁𝐲-𝐒𝐭𝐞𝐩 𝐑𝐞𝐜𝐨𝐯𝐞𝐫𝐲 {ce(E_FOUR_STARS, "✨")}\n'
         f'{ce(E_MEDAL_RIBBON, "🏅")} 𝐋𝐢𝐯𝐞 𝐒𝐞𝐬𝐬𝐢𝐨𝐧 𝐃𝐢𝐬𝐜𝐢𝐩𝐥𝐢𝐧𝐞 & 𝐒𝐡𝐚𝐫𝐩 𝐄𝐧𝐭𝐫𝐢𝐞𝐬 {ce(E_TARGET_RING, "🎯")}\n'
@@ -1047,13 +1046,22 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
     ])
 
     try:
-        await context.bot.send_message(
-            chat_id=user.id,
-            text=pending_msg,
-            reply_markup=kb,
-            parse_mode="HTML",
-            disable_web_page_preview=True
-        )
+        if PHOTO_URL:
+            await context.bot.send_photo(
+                chat_id=user.id,
+                photo=PHOTO_URL,
+                caption=pending_msg,
+                reply_markup=kb,
+                parse_mode="HTML"
+            )
+        else:
+            await context.bot.send_message(
+                chat_id=user.id,
+                text=pending_msg,
+                reply_markup=kb,
+                parse_mode="HTML",
+                disable_web_page_preview=True
+            )
     except Exception as e:
         logging.error(f"Join request message error: {e}")
 
