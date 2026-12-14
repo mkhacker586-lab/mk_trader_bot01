@@ -1044,7 +1044,7 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
     )
 
     kb = InlineKeyboardMarkup([
-        [btn("𝐉𝐎𝐈𝐍 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 𝐈𝐒 𝐅𝐑𝐄𝐄", "danger", E_DIAMOND, url=QUOTEX_LINK)],
+        [btn("𝙹𝙾𝙸𝙽 𝙼.𝙺 𝙿𝚁𝙴𝙼𝙸𝚄𝙼 𝚅𝙸𝙿 𝙲𝙷𝙰𝙽𝙽𝙴𝙻", "danger", E_DIAMOND, url=CHANNEL_LINK)],
         [btn("𝐎𝐏𝐄𝐍 𝐁𝐎𝐓 𝐃𝐀𝐒𝐇𝐁𝐎𝐀𝐑𝐃", "success", E_FOUR_STARS, callback_data="pending_open_dashboard")],
     ])
 
