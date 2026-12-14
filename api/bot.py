@@ -120,6 +120,7 @@ LAST_REDIS_ERROR = ""
 # ==========================================
 
 E_CHECK_BLUE = "5208727996315220567"
+E_LIGHTNING_RED = "5224607267797606837"
 E_LIGHTNING = "5456140674028019486"
 E_SIREN_ALERT = "5314504236132747481"
 E_WARN_TRIANGLE = "5420323339723881652"
@@ -1032,20 +1033,19 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
     dm_ico = ce(E_DIAMOND, "💎")
 
     pending_msg = (
-        f'{ce(E_LIGHTNING, "⚡")} 𝟏𝟎,𝟎𝟎𝟎% 𝐀𝐂𝐂𝐎𝐔𝐍𝐓 𝐆𝐑𝐎𝐖𝐓𝐇 — 𝐕𝐈𝐏 𝐆𝐀𝐓𝐄𝐒 𝐔𝐍𝐋𝐎𝐂𝐊𝐄𝐃 {ce(E_LIGHTNING, "⚡")}\n\n'
-        f'{ce(E_CHAT_BUBBLE, "💬")} 𝐖𝐚𝐤𝐞 𝐔𝐩, {safe_user}!\n'
-        f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 — 𝐖𝐡𝐞𝐫𝐞 𝐒𝐦𝐚𝐥𝐥 𝐁𝐚𝐥𝐚𝐧𝐜𝐞𝐬 𝐅𝐥𝐢𝐩 𝐁𝐢𝐠 {ce(E_HEART_RED, "❤️")}\n\n'
-        f'{ce(E_FIRE, "🔥")} 𝐈𝐍𝐒𝐈𝐃𝐄 𝐓𝐇𝐄 𝐈𝐍𝐍𝐄𝐑 𝐂𝐈𝐑𝐂𝐋𝐄:\n'
-        f'{ce(E_CHECK_GREEN, "✅")} 𝟏𝟎 𝐅𝐫𝐞𝐞 𝐐𝐮𝐨𝐭𝐞𝐱 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐓𝐨 𝐓𝐞𝐬𝐭 𝐓𝐡𝐞 𝐅𝐢𝐫𝐞𝐩𝐨𝐰𝐞𝐫 {ce(E_SHOOTING_STAR, "🌟")}\n'
-        f'{ce(E_FOUR_STARS, "✨")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐫𝐨𝐟𝐢𝐭 𝐏𝐮𝐬𝐡 & 𝐁𝐚𝐜𝐤-𝐓𝐨-𝐁𝐚𝐜𝐤 𝐒𝐮𝐫𝐞𝐬𝐡𝐨𝐭𝐬 {dm_ico}\n'
-        f'{ce(E_SHIELD_BLUE, "🛡️")} 𝐀𝐫𝐦𝐨𝐫𝐞𝐝 𝐑𝐢𝐬𝐤 𝐆𝐮𝐚𝐫𝐝 & 𝐅𝐚𝐬𝐭 𝐑𝐞𝐜𝐨𝐯𝐞𝐫𝐲 𝐌𝐨𝐯𝐞𝐬 {ce(E_FOUR_STARS, "✨")}\n'
-        f'{ce(E_MEDAL_RIBBON, "🏅")} 𝐋𝐢𝐯𝐞 𝐇𝐢𝐠𝐡-𝐒𝐩𝐞𝐞𝐝 𝐒𝐞𝐬𝐬𝐢𝐨𝐧𝐬 & 𝐑𝐚𝐳𝐨𝐫 𝐄𝐧𝐭𝐫𝐢𝐞𝐬 {ce(E_TARGET_RING, "🎯")}\n'
-        f'{ce(E_CROWN, "👑")} 𝐔𝐧𝐥𝐨𝐜𝐤𝐞𝐝 𝐕𝐈𝐏 𝐖𝐚𝐯𝐞𝐬 𝐁𝐞𝐟𝐨𝐫𝐞 𝐓𝐡𝐞 𝐂𝐫𝐨𝐰𝐝 𝐂𝐚𝐭𝐜𝐡𝐞𝐬 𝐔𝐩 {dm_ico}\n\n'
-        f'{ce(E_SIREN_RED, "🚨")} 𝐎𝐍𝐋𝐘 𝐀 𝐅𝐄𝐖 𝐕𝐈𝐏 𝐒𝐋𝐎𝐓𝐒 𝐋𝐄𝐅𝐓 — 𝐒𝐍𝐀𝐏 𝐘𝐎𝐔𝐑 𝐒𝐏𝐎𝐓 & 𝐏𝐈𝐍 𝐓𝐇𝐄 𝐂𝐇𝐀𝐍𝐍𝐄𝐋 𝐍𝐎𝐖! {ce(E_LIGHTNING, "⚡")}\n\n'
-        f'{ce(E_LINK_CHAIN, "🔗")} 𝐄𝐍𝐓𝐄𝐑 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐂𝐇𝐀𝐍𝐍𝐄𝐋:\n'
-        f'{CHANNEL_LINK}\n\n'
-        f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 | 𝐏𝐑𝐎𝐅𝐈𝐓 𝐎𝐕𝐄𝐑 𝐍𝐎𝐈𝐒𝐄 {ce(E_LIGHTNING, "⚡")}'
-    )
+    f'{ce(E_LIGHTNING_RED, "⚡")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐑𝐎𝐅𝐈𝐓 𝐁𝐎𝐎𝐒𝐓 — 𝐕𝐈𝐏 𝐎𝐏𝐄𝐍 {ce(E_LIGHTNING_RED, "⚡")}\n\n'
+    f'{ce(E_CHAT_BUBBLE, "💬")} 𝐋𝐞𝐭’𝐬 𝐆𝐨, {safe_user}!\n'
+    f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 — 𝐒𝐦𝐚𝐥𝐥 𝐒𝐭𝐚𝐫𝐭, 𝐁𝐢𝐠 𝐏𝐮𝐬𝐡 {ce(E_HEART_RED, "❤️")}\n\n'
+    f'{ce(E_FIRE, "🔥")} 𝐈𝐍𝐒𝐈𝐃𝐄 𝐕𝐈𝐏:\n'
+    f'{ce(E_CHECK_GREEN, "✅")} 𝟏𝟎 𝐅𝐫𝐞𝐞 𝐐𝐮𝐨𝐭𝐞𝐱 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐓𝐨 𝐊𝐢𝐜𝐤 𝐎𝐟𝐟 {ce(E_SHOOTING_STAR, "🌟")}\n'
+    f'{ce(E_FOUR_STARS, "✨")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐫𝐨𝐟𝐢𝐭 𝐏𝐮𝐬𝐡 & 𝐍𝐨𝐧-𝐒𝐭𝐨𝐩 𝐒𝐮𝐫𝐞𝐬𝐡𝐨𝐭𝐬 {dm_ico}\n'
+    f'{ce(E_SHIELD_BLUE, "🛡️")} 𝐒𝐦𝐚𝐫𝐭 𝐑𝐢𝐬𝐤 𝐂𝐨𝐧𝐭𝐫𝐨𝐥 & 𝐐𝐮𝐢𝐜𝐤 𝐑𝐞𝐜𝐨𝐯𝐞𝐫𝐲 {ce(E_FOUR_STARS, "✨")}\n'
+    f'{ce(E_MEDAL_RIBBON, "🏅")} 𝐋𝐢𝐯𝐞 𝐕𝐈𝐏 𝐒𝐞𝐬𝐬𝐢𝐨𝐧𝐬 & 𝐂𝐥𝐞𝐚𝐧 𝐄𝐧𝐭𝐫𝐢𝐞𝐬 {ce(E_TARGET_RING, "🎯")}\n\n'
+    f'{ce(E_SIREN_RED, "🚨")} 𝐒𝐩𝐨𝐭𝐬 𝐀𝐫𝐞 𝐂𝐥𝐨𝐬𝐢𝐧𝐠 — 𝐉𝐨𝐢𝐧 & 𝐏𝐢𝐧 𝐁𝐞𝐟𝐨𝐫𝐞 𝐍𝐞𝐱𝐭 𝐖𝐚𝐯𝐞! {ce(E_LIGHTNING, "⚡")}\n\n'
+    f'{ce(E_LINK_CHAIN, "🔗")} 𝐉𝐎𝐈𝐍 𝐇𝐄𝐑𝐄:\n'
+    f'{CHANNEL_LINK}\n\n'
+    f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 | 𝐄𝐋𝐈𝐓𝐄 𝐙𝐎𝐍𝐄 {ce(E_LIGHTNING, "⚡")}'
+)
 
     kb = InlineKeyboardMarkup([
         [btn("𝙹𝙾𝙸𝙽 𝙼.𝙺 𝙿𝚁𝙴𝙼𝙸𝚄𝙼 𝚅𝙸𝙿 𝙲𝙷𝙰𝙽𝙽𝙴𝙻", "danger", E_DIAMOND, url=CHANNEL_LINK)],
