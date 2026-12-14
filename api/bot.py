@@ -94,6 +94,7 @@ E_RAINBOW = "5989971676895383397"
 E_ROCKET_BLAST = "5188481279963715781"
 E_MOON_STARS = "5897659291967426441"
 E_FOUR_STARS = "5990073381720953601"
+E_SHOOTING_STAR = "5990073381720953601"
 E_TROPHY_CUP = "6267149259653518704"
 E_PARTY_POPPER = "5042200814190330758"
 E_MIC_STAGE = "5294339927318739359"
@@ -1454,7 +1455,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             text=f'{ce(E_SWIRL_BLUE, "🔄")} 𝐀𝐧𝐚𝐥𝐲𝐳𝐢𝐧𝐠 𝐎𝐓𝐂 𝐌𝐚𝐫𝐤𝐞𝐭 𝐓𝐫𝐞𝐧𝐝𝐬 & 𝐏𝐫𝐢𝐜𝐞 𝐀𝐜𝐭𝐢𝐨𝐧... <b>Please Wait</b> {ce(E_STOPWATCH, "⏱")}',
             parse_mode="HTML"
         )
-        await asyncio.sleep(2)
+        await asyncio.sleep(1)
         try:
             await context.bot.delete_message(chat_id=chat_id, message_id=loading_msg.message_id)
         except Exception:
@@ -1492,7 +1493,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             text=f'{ce(E_SWIRL_BLUE, "🔄")} 𝐀𝐧𝐚𝐥𝐲𝐳𝐢𝐧𝐠 𝐌𝐚𝐫𝐤𝐞𝐭 𝐓𝐫𝐞𝐧𝐝𝐬 & 𝐏𝐫𝐢𝐜𝐞 𝐀𝐜𝐭𝐢𝐨𝐧... <b>Please Wait</b> {ce(E_STOPWATCH, "⏱")}',
             parse_mode="HTML"
         )
-        await asyncio.sleep(2)
+        await asyncio.sleep(1)
         try:
             await context.bot.delete_message(chat_id=chat_id, message_id=loading_msg.message_id)
         except Exception:
@@ -1528,7 +1529,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             text=f'{ce(E_SWIRL_BLUE, "🔄")} 𝐆𝐞𝐧𝐞𝐫𝐚𝐭𝐢𝐧𝐠 𝐅𝐮𝐭𝐮𝐫𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐒𝐜𝐡𝐞𝐝𝐮𝐥𝐞... <b>Please Wait</b> {ce(E_STOPWATCH, "⏱")}',
             parse_mode="HTML"
         )
-        await asyncio.sleep(2)
+        await asyncio.sleep(1)
         try:
             await context.bot.delete_message(chat_id=chat_id, message_id=loading_msg.message_id)
         except Exception:
@@ -1950,7 +1951,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
         feedback_text = (
             f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
             f'{result_title}\n\n'
-            f'{ce(E_CHECK_GREEN, "✅")} 𝐅𝐄𝐄𝐃𝐁𝐀𝐂𝐊 𝐑𝐄𝐂𝐄𝐈𝐕𝐄𝐃 𝐒𝐔𝐂𝐂𝐄𝐒𝐒𝐅𝐔𝐋𝐋𝐘!\n'
+            f'{ce(E_CHECK_GREEN, "✅")} 𝐅𝐄𝐄𝐃𝐁𝐀𝐂𝐊 𝐑𝐄𝐂𝐄𝐈𝐕𝐄𝐃 𝐒𝐔𝐂𝐂𝐄𝐒𝐅𝐔𝐋𝐋𝐘!\n'
             f'<b>Updated Accuracy:</b> <b>{acc["win_rate"]}% ({acc["wins"]}W / {acc["losses"]}L)</b>\n'
             f'<b>Thank you for helping us track signal accuracy and improve community performance.</b>'
         )
@@ -1975,53 +1976,81 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
 
 
 # =====================================================================
-# 🚀 VERCEL SERVERLESS WEBHOOK HANDLER
+# 🚀 VERCEL SERVERLESS WEBHOOK HANDLER (CACHED APP + SAFE ASYNC RUN)
 # =====================================================================
+_BOT_APP: Application = None
+_BOT_APP_INITIALIZED: bool = False
+
+
+def _get_bot_app() -> Application:
+    global _BOT_APP
+    if _BOT_APP is None:
+        app = Application.builder().token(TELEGRAM_BOT_TOKEN).updater(None).build()
+        app.add_handler(ChatJoinRequestHandler(handle_join_request))
+        app.add_handler(CommandHandler("start", start_command))
+        app.add_handler(CommandHandler("set_hook", set_hook_command))
+        app.add_handler(CommandHandler("channel", channel_command))
+        app.add_handler(CommandHandler("signals", signals_command))
+        app.add_handler(CommandHandler("vip", vip_command))
+        app.add_handler(CommandHandler("contact", contact_command))
+        app.add_handler(CommandHandler("calc", calc_command))
+        app.add_handler(CommandHandler("approve", approve_command))
+        app.add_handler(CommandHandler("reject", reject_command))
+        app.add_handler(CommandHandler("session_alert", session_alert_command))
+        app.add_handler(CommandHandler("stats", stats_command))
+        app.add_handler(CommandHandler("broadcast", broadcast_command))
+        app.add_handler(CommandHandler("send_btn", send_btn_command))
+        app.add_handler(CallbackQueryHandler(verify_id_choose_handler, pattern="^verify_id_choose$"))
+        app.add_handler(CallbackQueryHandler(verify_id_start_handler, pattern="^verify_id_(vip|compound|tournament|all)$"))
+        app.add_handler(CallbackQueryHandler(button_callback_handler))
+        app.add_handler(
+            MessageHandler(
+                filters.UpdateType.CHANNEL_POST | filters.UpdateType.EDITED_CHANNEL_POST,
+                forward_channel_posts
+            )
+        )
+        app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_trader_id_handler))
+        _BOT_APP = app
+    return _BOT_APP
+
+
+async def _process_telegram_update(json_data: dict):
+    global _BOT_APP_INITIALIZED
+    app = _get_bot_app()
+    if not _BOT_APP_INITIALIZED:
+        await app.initialize()
+        _BOT_APP_INITIALIZED = True
+    update = Update.de_json(json_data, app.bot)
+    await app.process_update(update)
+
+
+def _run_coro(coro):
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_closed():
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    return loop.run_until_complete(coro)
+
+
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         content_length = int(self.headers.get('Content-Length', 0))
         post_data = self.rfile.read(content_length)
         try:
             json_data = json.loads(post_data.decode('utf-8'))
-
-            async def process():
-                application = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
-                application.add_handler(ChatJoinRequestHandler(handle_join_request))
-                application.add_handler(CommandHandler("start", start_command))
-                application.add_handler(CommandHandler("set_hook", set_hook_command))
-                application.add_handler(CommandHandler("channel", channel_command))
-                application.add_handler(CommandHandler("signals", signals_command))
-                application.add_handler(CommandHandler("vip", vip_command))
-                application.add_handler(CommandHandler("contact", contact_command))
-                application.add_handler(CommandHandler("calc", calc_command))
-                application.add_handler(CommandHandler("approve", approve_command))
-                application.add_handler(CommandHandler("reject", reject_command))
-                application.add_handler(CommandHandler("session_alert", session_alert_command))
-                application.add_handler(CommandHandler("stats", stats_command))
-                application.add_handler(CommandHandler("broadcast", broadcast_command))
-                application.add_handler(CommandHandler("send_btn", send_btn_command))
-                application.add_handler(CallbackQueryHandler(verify_id_choose_handler, pattern="^verify_id_choose$"))
-                application.add_handler(CallbackQueryHandler(verify_id_start_handler, pattern="^verify_id_(vip|compound|tournament|all)$"))
-                application.add_handler(CallbackQueryHandler(button_callback_handler))
-                application.add_handler(
-                    MessageHandler(
-                        filters.UpdateType.CHANNEL_POST | filters.UpdateType.EDITED_CHANNEL_POST,
-                        forward_channel_posts
-                    )
-                )
-                application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_trader_id_handler))
-
-                async with application:
-                    await application.process_update(Update.de_json(json_data, application.bot))
-
-            asyncio.run(process())
+            _run_coro(_process_telegram_update(json_data))
             self.send_response(200)
             self.end_headers()
             self.wfile.write(b'OK')
         except Exception as e:
             logging.error(f"Webhook error: {e}")
-            self.send_response(500)
+            self.send_response(200)
             self.end_headers()
+            self.wfile.write(b'OK')
 
     def do_GET(self, *args, **kwargs):
         self.send_response(200)
