@@ -189,6 +189,7 @@ E_LOCK_BLUE = "5296369303661067030"
 WAITING_FOR_TRADER_ID = 1
 
 SHARED_USERS_SET_KEY = f"{SHARED_KEY_PREFIX}:users_set"
+SHARED_USERS_META_HASH_KEY = f"{SHARED_KEY_PREFIX}:users_meta"
 JOIN_COUNTER_KEY = f"{BOT_KEY_PREFIX}:join_counter"
 START_COUNTER_KEY = f"{BOT_KEY_PREFIX}:start_counter"
 USERS_SET_KEY = f"{BOT_KEY_PREFIX}:users_set"
@@ -339,13 +340,6 @@ def cbtn(text: str, style: str, emoji_id: str, url: str) -> InlineKeyboardButton
         url=url,
         api_kwargs={"style": style, "icon_custom_emoji_id": str(emoji_id)},
     )
-
-
-pending_kb = InlineKeyboardMarkup([
-    [cbtn("𝐒𝐓𝐀𝐑𝐓 𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓", "success", E_ROCKET_BLAST, BOT_1_START)],
-    [cbtn("𝐒𝐓𝐀𝐑𝐓 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓", "primary", E_CROWN, BOT_2_START)],
-    [cbtn("𝐉𝐎𝐈𝐍 𝐂𝐇𝐀𝐍𝐍𝐄𝐋", "danger", E_DIAMOND, CHANNEL_LINK)],
-])
 
 
 def _read_local_msg_map(file_path: str) -> dict:
@@ -625,7 +619,7 @@ def _stats_refresh_keyboard() -> InlineKeyboardMarkup:
 
 def build_stats_message(st: dict) -> str:
     redis_ok = redis_enabled()
-    storage_mode = "Upstash Redis (Permanent)" if redis_ok else "Temporary (/tmp)"
+    storage_mode = "Upstash Redis (Shared Permanent)" if redis_ok else "Temporary (/tmp)"
     err_line = f'\n{ce(E_WARN_TRIANGLE, "⚠️")} <b>Error:</b> <code>{html.escape(LAST_REDIS_ERROR)}</code>' if LAST_REDIS_ERROR else ""
     day_fmt = to_bold_serif(f"{st['day_str']} PKT")
     month_fmt = to_bold_serif(st["month_str"])
@@ -633,7 +627,7 @@ def build_stats_message(st: dict) -> str:
     return (
         f'{ce(E_SHOOTING_STAR, "📊")} 𝐁𝐎𝐓 𝐒𝐓𝐀𝐓𝐈𝐒𝐓𝐈𝐂𝐒 & 𝐀𝐍𝐀𝐋𝐘𝐓𝐈𝐂𝐒 {ce(E_SHOOTING_STAR, "📊")}\n\n'
         f'{ce(E_DIAMOND, "💎")} 𝐏𝐄𝐑𝐌𝐀𝐍𝐄𝐍𝐓 𝐃𝐀𝐓𝐀𝐁𝐀𝐒𝐄\n'
-        f'{ce(E_PEOPLE_GROUP, "👥")} <b>Saved Users (Permanent):</b> <code>{st["total_users"]}</code>\n'
+        f'{ce(E_PEOPLE_GROUP, "👥")} <b>Saved Users (Shared):</b> <code>{st["total_users"]}</code>\n'
         f'{ce(E_LIGHTNING, "⚡")} <b>Total /start Users:</b> <code>{st["start_unique_users"]}</code>\n'
         f'{ce(E_TARGET_RING, "🎯")} <b>Total Join Users:</b> <code>{st["join_unique_users"]}</code>\n'
         f'{ce(E_BELL_GOLD, "🔔")} <b>Active Alerts Users:</b> <code>{st["alerts_active_users"]}</code>\n\n'
@@ -646,7 +640,7 @@ def build_stats_message(st: dict) -> str:
         f'• <b>Auto-Posts Sent:</b> <code>{st["channel_posts_sent"]}</code>\n\n'
         f'{ce(E_CHECK_GREEN, "✅")} <b>Accuracy:</b> <b>{st["win_rate"]}% ({st["wins"]}W / {st["losses"]}L)</b>\n'
         f'{ce(E_SHIELD_BLUE, "🛡")} <b>Storage:</b> <b>{html.escape(storage_mode)}</b>{err_line}\n'
-        f'{ce(E_FIRE, "🔥")} <b>Status:</b> <b>Online & Permanent</b>'
+        f'{ce(E_FIRE, "🔥")} <b>Status:</b> <b>Online & Shared Synced</b>'
     )
 
 
@@ -703,8 +697,22 @@ def save_user_permanent(user, source_tag: str = "interaction"):
                 "last_seen": now_str,
             })
             cmds.append(["HSET", USERS_META_HASH_KEY, str(uid), meta_obj])
+            cmds.append(["HSET", SHARED_USERS_META_HASH_KEY, str(uid), meta_obj])
 
         redis_pipeline(cmds)
+
+
+def get_user_meta(user_id: int) -> dict:
+    uid_str = str(int(user_id))
+    raw = None
+    if redis_enabled():
+        raw = redis_cmd(["HGET", SHARED_USERS_META_HASH_KEY, uid_str]) or redis_cmd(["HGET", USERS_META_HASH_KEY, uid_str])
+    if raw:
+        try:
+            return json.loads(raw) if isinstance(raw, str) else raw
+        except Exception:
+            pass
+    return {}
 
 
 def get_all_users() -> set:
@@ -733,27 +741,32 @@ def get_total_users() -> int:
     return len(get_all_users())
 
 
-def set_trader_record(user_id: int, status: str, access_key: str = None):
+def get_trader_record(user_id: int) -> dict:
     uid_str = str(int(user_id))
-    existing_key = access_key
-    raw_existing = None
-
+    raw_val = None
     if redis_enabled():
-        raw_existing = redis_cmd(["HGET", VERIFIED_USERS_HASH_KEY, uid_str])
+        raw_val = redis_cmd(["HGET", VERIFIED_USERS_HASH_KEY, uid_str])
     elif os.path.exists(VERIFIED_USERS_FILE):
         try:
             with open(VERIFIED_USERS_FILE, "r") as f:
                 d = json.loads(f.read() or "{}")
-                raw_existing = d.get(uid_str)
+                raw_val = d.get(uid_str)
         except Exception:
-            raw_existing = None
-
-    if not existing_key and raw_existing:
+            raw_val = None
+    if raw_val:
         try:
-            prev = json.loads(raw_existing) if isinstance(raw_existing, str) else raw_existing
-            existing_key = prev.get("access_key")
+            return json.loads(raw_val) if isinstance(raw_val, str) else raw_val
         except Exception:
-            existing_key = None
+            pass
+    return {"status": "UNVERIFIED", "access_key": "vip"}
+
+
+def set_trader_record(user_id: int, status: str, access_key: str = None):
+    uid_str = str(int(user_id))
+    existing_key = access_key
+    prev = get_trader_record(user_id)
+    if not existing_key and prev.get("access_key"):
+        existing_key = prev.get("access_key")
 
     payload = json.dumps({
         "status": status,
@@ -780,27 +793,8 @@ def set_trader_record(user_id: int, status: str, access_key: str = None):
 
 
 def get_trader_access_key(user_id: int) -> str:
-    uid_str = str(int(user_id))
-    raw_val = None
-    if redis_enabled():
-        raw_val = redis_cmd(["HGET", VERIFIED_USERS_HASH_KEY, uid_str])
-    elif os.path.exists(VERIFIED_USERS_FILE):
-        try:
-            with open(VERIFIED_USERS_FILE, "r") as f:
-                d = json.loads(f.read() or "{}")
-                raw_val = d.get(uid_str)
-        except Exception:
-            raw_val = None
-
-    if raw_val:
-        try:
-            parsed = json.loads(raw_val) if isinstance(raw_val, str) else raw_val
-            k = parsed.get("access_key")
-            if k in ACCESS_TARGETS:
-                return k
-        except Exception:
-            pass
-    return "vip"
+    k = get_trader_record(user_id).get("access_key")
+    return k if k in ACCESS_TARGETS else "vip"
 
 
 def is_alerts_enabled(user_id: int) -> bool:
@@ -969,6 +963,34 @@ def build_welcome_message(user_display: str) -> str:
     )
 
 
+def build_profile_message(user) -> str:
+    uid = user.id if user else 0
+    full_name = html.escape(f"{user.first_name or ''} {user.last_name or ''}".strip() or "Trader") if user else "Trader"
+    username = html.escape(f"@{user.username}" if user and user.username else "No Username")
+    rec = get_trader_record(uid)
+    status = html.escape(str(rec.get("status", "UNVERIFIED")))
+    access_label = html.escape(ACCESS_TARGETS.get(rec.get("access_key", "vip"), ACCESS_TARGETS["vip"])["label"])
+    alerts_state = "ON" if is_alerts_enabled(uid) else "OFF"
+    meta = get_user_meta(uid)
+    last_bot = html.escape(str(meta.get("bot", BOT_USERNAME)))
+    last_seen = html.escape(str(meta.get("last_seen", get_pkt_now().strftime("%Y-%m-%d %H:%M PKT"))))
+    total_shared = get_total_users()
+
+    return (
+        f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
+        f'{ce(E_PEOPLE_GROUP, "👤")} 𝐌𝐘 𝐏𝐑𝐎𝐅𝐈𝐋𝐄 & 𝐒𝐘𝐍𝐂 𝐒𝐓𝐀𝐓𝐔𝐒 {ce(E_PEOPLE_GROUP, "👤")}\n\n'
+        f'{ce(E_FOUR_STARS, "📛")} <b>Name:</b> <b>{full_name}</b>\n'
+        f'{ce(E_BOT_ICON, "🕵🏻‍♂️")} <b>Username:</b> {username}\n'
+        f'{ce(E_LOCK_BLUE, "🆔")} <b>User ID:</b> <code>{uid}</code>\n'
+        f'{ce(E_SHIELD_BLUE, "🛡")} <b>Verification Status:</b> <b>{status}</b>\n'
+        f'{ce(E_DIAMOND, "💎")} <b>Target Access:</b> <b>{access_label}</b>\n'
+        f'{ce(E_BELL_GOLD, "🔔")} <b>Session Alerts:</b> <b>{alerts_state}</b>\n'
+        f'{ce(E_LINK_CHAIN, "🔗")} <b>Last Active Bot:</b> {last_bot}\n'
+        f'{ce(E_STOPWATCH, "🕐")} <b>Last Sync:</b> <b>{last_seen}</b>\n'
+        f'{ce(E_SHOOTING_STAR, "📊")} <b>Shared Users Pool:</b> <code>{total_shared}</code>'
+    )
+
+
 async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT_TYPE, source_action: str):
     try:
         user = update.effective_user if update and update.effective_user else getattr(update.chat_join_request, 'from_user', None)
@@ -1091,13 +1113,14 @@ def main_menu_keyboard():
             btn("𝐓𝐎𝐔𝐑𝐍𝐀𝐌𝐄𝐍𝐓 𝐉𝐎𝐈𝐍𝐈𝐍𝐆", "success", E_PARTY_POPPER, callback_data="tournament_joining"),
         ],
         [
+            btn("𝐌𝐘 𝐏𝐑𝐎𝐅𝐈𝐋𝐄", "primary", E_PEOPLE_GROUP, callback_data="my_profile"),
+            btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "success", E_CHECK_GREEN, callback_data="verify_id_choose"),
+        ],
+        [
             btn("𝐌.𝐊 𝐃𝐀𝐈𝐋𝐘 𝐒𝐄𝐒𝐒𝐈𝐎𝐍𝐒 𝐓𝐈𝐌𝐈𝐍𝐆𝐒", "primary", E_BTN_SESSION_CAL, callback_data="session_timings"),
         ],
         [
             btn("𝐌.𝐊 𝐀𝐈 𝐒𝐈𝐆𝐍𝐀𝐋𝐒 𝐏𝐑𝐎", "success", E_BTN_AI_ROCKET, callback_data="ai_signals_pro"),
-        ],
-        [
-            btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"),
         ],
         [
             btn("𝐌.𝐊 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓", "primary", E_CROWN, url=OTHER_BOT_LINK),
@@ -1141,8 +1164,8 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
     )
 
     kb = InlineKeyboardMarkup([
-        [btn("𝙹𝙾𝙸𝙽 𝙼.𝙺 𝙿𝚁𝙴𝙼𝙸𝚄𝙼 𝚅𝙸𝙿 𝙲𝙷𝙰𝙽𝙽𝙴𝙻", "danger", E_DIAMOND, url=CHANNEL_LINK)],
-        [btn("𝐎𝐏𝐄𝐍 𝐁𝐎𝐓 𝐃𝐀𝐒𝐇𝐁𝐎𝐀𝐑𝐃", "success", E_FOUR_STARS, callback_data="pending_open_dashboard")],
+        [btn("𝙹𝙾𝙸𝙽 𝙼.𝙺 𝙿𝚁𝙴𝙼𝙸𝚄𝙼 𝚅𝙸𝙿", "danger", E_DIAMOND, url=CHANNEL_LINK)],
+        [btn("𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓", "primary", E_CROWN, url=BOT_2_START)],
     ])
 
     try:
@@ -1167,10 +1190,20 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
         logging.error(f"Join request message error: {e}")
 
     reply_kb = ReplyKeyboardMarkup(
-        [[KeyboardButton(
-            "𝐋𝐀𝐔𝐍𝐂𝐇 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓",
-            api_kwargs={"style": "primary", "icon_custom_emoji_id": str(E_BTN_AI_ROCKET)},
-        )]],
+        [
+            [KeyboardButton(
+                "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓",
+                api_kwargs={"style": "success", "icon_custom_emoji_id": str(E_ROCKET_BLAST)},
+            )],
+            [KeyboardButton(
+                "𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐂𝐇𝐀𝐍𝐍𝐄𝐋",
+                api_kwargs={"style": "danger", "icon_custom_emoji_id": str(E_DIAMOND)},
+            )],
+            [KeyboardButton(
+                "𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓",
+                api_kwargs={"style": "primary", "icon_custom_emoji_id": str(E_CROWN)},
+            )],
+        ],
         resize_keyboard=True,
         one_time_keyboard=True,
     )
@@ -1196,6 +1229,18 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_display = get_user_display_name(update)
     welcome_text = build_welcome_message(user_display)
     await update.message.reply_text(welcome_text, reply_markup=main_menu_keyboard(), parse_mode="HTML", disable_web_page_preview=True)
+
+
+async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if user:
+        save_user_permanent(user, "interaction")
+    text = build_profile_message(user)
+    kb = InlineKeyboardMarkup([
+        [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "success", E_CHECK_GREEN, callback_data="verify_id_choose")],
+        [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+    ])
+    await update.message.reply_text(text, reply_markup=kb, parse_mode="HTML")
 
 
 async def set_hook_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1841,17 +1886,53 @@ async def global_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         save_user_permanent(user, "interaction")
     text = update.message.text.strip()
 
-    if "𝐋𝐀𝐔𝐍𝐂𝐇 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓" in text or "LAUNCH OFFICIAL BOT" in text.upper():
+    if "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓" in text:
         if user:
             await clear_pending_join_message(context, user.id)
         await update.message.reply_text(
-            f'{ce(E_BTN_AI_ROCKET, "🚀")} <b>Official Bot Link Ready:</b>\n<code>{BOT_1_START}</code>',
+            f'{ce(E_ROCKET_BLAST, "🚀")} <b>Tap below to open M.K Trader Bot:</b>',
             reply_markup=ReplyKeyboardRemove(),
             parse_mode="HTML",
         )
         await update.message.reply_text(
-            f'{ce(E_PIN_DOT, "👇")} <b>Tap to launch:</b>',
-            reply_markup=pending_kb,
+            f'{ce(E_PIN_DOT, "👇")} <b>Launch:</b>',
+            reply_markup=InlineKeyboardMarkup([
+                [btn("𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓", "success", E_ROCKET_BLAST, url=BOT_1_START)],
+            ]),
+            parse_mode="HTML",
+        )
+        return
+
+    if "𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐂𝐇𝐀𝐍𝐍𝐄𝐋" in text:
+        if user:
+            await clear_pending_join_message(context, user.id)
+        await update.message.reply_text(
+            f'{ce(E_DIAMOND, "💎")} <b>Tap below to join channel:</b>',
+            reply_markup=ReplyKeyboardRemove(),
+            parse_mode="HTML",
+        )
+        await update.message.reply_text(
+            f'{ce(E_PIN_DOT, "👇")} <b>Launch:</b>',
+            reply_markup=InlineKeyboardMarkup([
+                [btn("𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐂𝐇𝐀𝐍𝐍𝐄𝐋", "danger", E_DIAMOND, url=CHANNEL_LINK)],
+            ]),
+            parse_mode="HTML",
+        )
+        return
+
+    if "𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓" in text or "LAUNCH OFFICIAL BOT" in text.upper():
+        if user:
+            await clear_pending_join_message(context, user.id)
+        await update.message.reply_text(
+            f'{ce(E_CROWN, "👑")} <b>Tap below to open Official Bot:</b>',
+            reply_markup=ReplyKeyboardRemove(),
+            parse_mode="HTML",
+        )
+        await update.message.reply_text(
+            f'{ce(E_PIN_DOT, "👇")} <b>Launch:</b>',
+            reply_markup=InlineKeyboardMarkup([
+                [btn("𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓", "primary", E_CROWN, url=BOT_2_START)],
+            ]),
             parse_mode="HTML",
         )
         return
@@ -1886,6 +1967,14 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             )
         except Exception:
             pass
+
+    elif data == "my_profile":
+        profile_text = build_profile_message(query.from_user)
+        kb = InlineKeyboardMarkup([
+            [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "success", E_CHECK_GREEN, callback_data="verify_id_choose")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+        ])
+        await context.bot.edit_message_text(profile_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML")
 
     elif data == "pending_open_dashboard":
         if query.from_user:
@@ -2497,6 +2586,7 @@ class handler(BaseHTTPRequestHandler):
                 application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, global_text_handler))
                 application.add_handler(ChatJoinRequestHandler(handle_join_request))
                 application.add_handler(CommandHandler("start", start_command))
+                application.add_handler(CommandHandler("profile", profile_command))
                 application.add_handler(CommandHandler("set_hook", set_hook_command))
                 application.add_handler(CommandHandler("channel", channel_command))
                 application.add_handler(CommandHandler("signals", signals_command))
