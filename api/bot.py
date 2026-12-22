@@ -6,20 +6,10 @@ import json
 import html
 import random
 import re
-import uuid
 import urllib.request
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
-from telegram import (
-    Update,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    ReplyKeyboardMarkup,
-    KeyboardButton,
-    ReplyKeyboardRemove,
-    BotCommand,
-)
-from telegram.error import Forbidden, RetryAfter
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application,
     ContextTypes,
@@ -71,44 +61,27 @@ def to_bold_serif(text: str) -> str:
     return "".join(mapping.get(ch, ch) for ch in str(text))
 
 
-def _strip_normal_emojis(text: str) -> str:
-    if not text:
-        return ""
-    cleaned = re.sub(
-        r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]",
-        "",
-        str(text),
-    )
-    return re.sub(r"\s{2,}", " ", cleaned).strip()
-
-
 # ==========================================
-# ⚙ ADMIN & BOT SETTINGS:
+# ⚙ ADMIN & BOT SETTINGS (𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓):
 # ==========================================
-TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "8744737316:AAE0yEkRY3jlLfEQkTokgutiIo1P0k_vCT0").strip()
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "8675031763:AAEsL37hYCs0hMcRdbKzMtqgzyK0AIU6_Bw").strip()
 BRAND_NAME = "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑"
-BOT_NAME = "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓"
-BOT_USERNAME = "@MK_TRADER_OFFICIAL_BOT"
-BOT_START_URL = f"https://t.me/{BOT_USERNAME.lstrip('@')}?start=start"
-BOT_1_START = "https://t.me/MK_TRADER_OFFICIAL_BOT?start=join_sync"
-BOT_KEY_PREFIX = os.environ.get("BOT_KEY_PREFIX", "mk_official_bot").strip()
+BOT_NAME = "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓"
+BOT_USERNAME = "@MK_TRADER01_BOT"
+BOT_KEY_PREFIX = os.environ.get("BOT_KEY_PREFIX", "mk_trader01_bot").strip()
 SHARED_KEY_PREFIX = os.environ.get("SHARED_KEY_PREFIX", "mk_shared_all_bots").strip()
-WEBHOOK_URL = _clean_webhook_url(os.environ.get("WEBHOOK_URL", "https://mk-official-bot.vercel.app/api/bot"))
+WEBHOOK_URL = _clean_webhook_url(os.environ.get("WEBHOOK_URL", "https://mk-trader-bot01.vercel.app/api/bot"))
 LOG_CHANNEL_ID = _env_int("LOG_CHANNEL_ID", -1003724080321)
 VERIFY_CHANNEL_ID = _env_int("VERIFY_CHANNEL_ID", -1003873965542)
+BROADCAST_CHANNEL_ID = _env_int("BROADCAST_CHANNEL_ID", -1003770321016)
 
-# 3 Broadcast Channels
-BROADCAST_CHANNEL_PLAIN_ID = _env_int("BROADCAST_CHANNEL_PLAIN_ID", -1003770321016)
-BROADCAST_CHANNEL_FIXED_ID = _env_int("BROADCAST_CHANNEL_FIXED_ID", -1005894897239)
-BROADCAST_CHANNEL_ASK_ID = _env_int("BROADCAST_CHANNEL_ASK_ID", -1005775616527)
-BROADCAST_CHANNEL_ID = BROADCAST_CHANNEL_PLAIN_ID
-
-CHANNEL_LINK = "https://t.me/+FdbFgVgsoT41ZGU8"
+CHANNEL_LINK = "https://t.me/+Tn5svHBaxFpiMzc8"
 QUOTEX_LINK = "https://broker-qx.pro/?lid=2428520"
 ADMIN_USERNAME = "https://t.me/MK_TRADER586"
 ADMIN_USER_ID = _env_int("ADMIN_USER_ID", 7588675873)
+OTHER_BOT_LINK = "https://t.me/MK_TRADER_OFFICIAL_BOT?start=start"
+PHOTO_URL = "https://i.postimg.cc/4nRdvZ79/file-00000000f56082118b205bedf79869e1.png"
 
-# Requested Access Channel Links
 VIP_GROUP_LINK = "https://t.me/+sNwS3c-9Uqg4NTlk"
 COMPOUND_GROUP_LINK = "https://t.me/+_IJyr3uY2xU5ZTFk"
 TOURNAMENT_GROUP_LINK = "https://t.me/+tYB-2hP6JBRmZDc0"
@@ -141,15 +114,13 @@ ACCESS_TARGETS = {
     },
 }
 
-# Upstash Redis Settings (Vercel Environment Variables mein set karein)
 UPSTASH_REDIS_REST_URL = _clean_webhook_url(os.environ.get("UPSTASH_REDIS_REST_URL", "")).rstrip("/")
 UPSTASH_REDIS_REST_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip().strip('"').strip("'")
 LAST_REDIS_ERROR = ""
-MENU_COMMANDS_SYNCED = False
 # ==========================================
 
-# Custom Emoji IDs
 E_CHECK_BLUE = "5208727996315220567"
+E_LIGHTNING_RED = "5224607267797606837"
 E_LIGHTNING = "5456140674028019486"
 E_SIREN_ALERT = "5314504236132747481"
 E_WARN_TRIANGLE = "5420323339723881652"
@@ -209,9 +180,7 @@ E_LOCK_BLUE = "5296369303661067030"
 
 WAITING_FOR_TRADER_ID = 1
 
-# Shared Users Key (across all bots) + Per-Bot Keys
 SHARED_USERS_SET_KEY = f"{SHARED_KEY_PREFIX}:users_set"
-BLOCKED_USERS_SET_KEY = f"{BOT_KEY_PREFIX}:blocked_users_set"
 JOIN_COUNTER_KEY = f"{BOT_KEY_PREFIX}:join_counter"
 START_COUNTER_KEY = f"{BOT_KEY_PREFIX}:start_counter"
 USERS_SET_KEY = f"{BOT_KEY_PREFIX}:users_set"
@@ -224,24 +193,15 @@ ALERTS_OPT_OUT_KEY = f"{BOT_KEY_PREFIX}:alerts_off_users"
 VERIFIED_USERS_HASH_KEY = f"{BOT_KEY_PREFIX}:verified_traders"
 CHANNEL_POST_COUNTER_KEY = f"{BOT_KEY_PREFIX}:channel_posts_sent"
 PROCESSED_POSTS_SET_KEY = f"{BOT_KEY_PREFIX}:processed_channel_posts"
-PENDING_BCAST_HASH_KEY = f"{BOT_KEY_PREFIX}:pending_broadcasts"
-ADMIN_ACTIVE_DRAFT_KEY = f"{BOT_KEY_PREFIX}:admin_active_draft"
-USER_SIG_USAGE_HASH_KEY = f"{BOT_KEY_PREFIX}:user_signal_usage"
-PENDING_JOIN_MSG_HASH_KEY = f"{BOT_KEY_PREFIX}:pending_join_msgs"
 
-# Fallback /tmp paths
 JOIN_COUNTER_FILE = f"/tmp/join_counter_{BOT_KEY_PREFIX}.txt"
 START_COUNTER_FILE = f"/tmp/start_counter_{BOT_KEY_PREFIX}.txt"
 USERS_DB_FILE = f"/tmp/users_db_{SHARED_KEY_PREFIX}.json"
-BLOCKED_DB_FILE = f"/tmp/blocked_db_{BOT_KEY_PREFIX}.json"
 WIN_COUNTER_FILE = f"/tmp/win_counter_{BOT_KEY_PREFIX}.txt"
 LOSS_COUNTER_FILE = f"/tmp/loss_counter_{BOT_KEY_PREFIX}.txt"
 ALERTS_OFF_FILE = f"/tmp/alerts_off_{BOT_KEY_PREFIX}.json"
 VERIFIED_USERS_FILE = f"/tmp/verified_traders_{BOT_KEY_PREFIX}.json"
 PERIOD_COUNTS_FILE = f"/tmp/period_counts_{BOT_KEY_PREFIX}.json"
-PENDING_BCAST_FILE = f"/tmp/pending_bcast_{BOT_KEY_PREFIX}.json"
-USER_SIG_USAGE_FILE = f"/tmp/user_sig_usage_{BOT_KEY_PREFIX}.json"
-PENDING_JOIN_MSG_FILE = f"/tmp/pending_join_msgs_{BOT_KEY_PREFIX}.json"
 
 OTC_ASSETS = [
     "USD/PHP (OTC)",
@@ -361,192 +321,6 @@ def btn(text: str, style: str = "primary", emoji_id: str = None, url: str = None
     return InlineKeyboardButton(text, callback_data=callback_data, api_kwargs=kwargs)
 
 
-def cbtn(text: str, style: str, emoji_id: str, url: str) -> InlineKeyboardButton:
-    return InlineKeyboardButton(
-        text,
-        url=url,
-        api_kwargs={"style": style, "icon_custom_emoji_id": str(emoji_id)},
-    )
-
-
-pending_kb = InlineKeyboardMarkup([
-    [cbtn(
-        "𝐋𝐀𝐔𝐍𝐂𝐇 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓",
-        "primary",
-        E_BTN_AI_ROCKET,
-        BOT_1_START
-    )],
-])
-
-
-def _normalize_color_style(color_raw: str) -> tuple[str, str, str]:
-    c = (color_raw or "").strip().lower()
-    if c in ("red", "danger", "crimson"):
-        return "danger", E_CROWN, ""
-    if c in ("green", "success", "emerald"):
-        return "success", E_DIAMOND, ""
-    return "primary", E_ROCKET_BLAST, ""
-
-
-def _emoji_for_button_label(label: str, fallback_emoji: str, fallback_text: str) -> tuple[str, str]:
-    low = (label or "").lower()
-    if "contact" in low or "owner" in low or "dm" in low:
-        return E_CROWN, ""
-    if "start" in low or "bot" in low:
-        return E_ROCKET_BLAST, ""
-    if "channel" in low or "join" in low or "vip" in low:
-        return E_DIAMOND, ""
-    return fallback_emoji, ""
-
-
-def build_fixed_broadcast_2_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
-        [
-            btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
-            btn("𝐒𝐓𝐀𝐑𝐓 𝐓𝐇𝐄 𝐁𝐎𝐓", "success", E_ROCKET_BLAST, url=BOT_START_URL),
-        ]
-    ])
-
-
-def parse_custom_buttons_input(raw_text: str) -> list[dict]:
-    buttons = []
-    for raw_line in (raw_text or "").splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        line = re.sub(r"^btn\s*\d+\s*:\s*", "", line, flags=re.IGNORECASE)
-        parts = [p.strip() for p in line.split("|")]
-        if len(parts) < 2:
-            continue
-        raw_label = _strip_normal_emojis(parts[0]).strip()
-        label = to_bold_serif(raw_label)
-        url = _clean_webhook_url(parts[1])
-        color = parts[2] if len(parts) >= 3 else "blue"
-        if not label or not (
-            url.startswith("https://") or url.startswith("http://") or url.startswith("tg://")
-        ):
-            continue
-        style, emoji_id, fallback = _normalize_color_style(color)
-        emoji_id, _ = _emoji_for_button_label(raw_label, emoji_id, fallback)
-        buttons.append({
-            "label": label,
-            "url": url,
-            "style": style,
-            "emoji_id": emoji_id,
-            "fallback": "",
-        })
-        if len(buttons) == 3:
-            break
-    return buttons
-
-
-def build_markup_from_buttons_spec(buttons_spec: list[dict]) -> InlineKeyboardMarkup | None:
-    if not buttons_spec:
-        return None
-    items = [
-        btn(
-            _strip_normal_emojis(spec["label"]),
-            spec.get("style", "primary"),
-            spec.get("emoji_id", E_DIAMOND),
-            url=spec["url"],
-        )
-        for spec in buttons_spec[:3]
-    ]
-    if len(items) == 2:
-        return InlineKeyboardMarkup([items])
-    if len(items) == 3:
-        return InlineKeyboardMarkup([items[:2], [items[2]]])
-    return InlineKeyboardMarkup([[items[0]]])
-
-
-def build_broadcast_report_text(channel_title: str, res: dict) -> str:
-    failed_total = int(res.get("failed", 0)) + int(res.get("newly_blocked", 0))
-    clean_title = _strip_normal_emojis(channel_title) or channel_title
-    return (
-        f'{ce(E_CHECK_GREEN, "✅")} <b>Channel Auto-Broadcast Delivered!</b>\n\n'
-        f'{ce(E_TARGET_RING, "📢")} <b>Channel:</b> {html.escape(clean_title)}\n'
-        f'{ce(E_PEOPLE_GROUP, "👥")} <b>Total Saved Users:</b> <code>{res["total_saved"]}</code>\n'
-        f'{ce(E_SEND_PLANE, "📨")} <b>Delivered:</b> <code>{res["delivered"]}</code>\n'
-        f'{ce(E_WARN_TRIANGLE, "❌")} <b>Blocked/Failed:</b> <code>{failed_total}</code>'
-    )
-
-
-def _read_local_json(file_path: str, default):
-    try:
-        if os.path.exists(file_path):
-            with open(file_path, "r") as f:
-                raw = f.read().strip()
-                if raw:
-                    return json.loads(raw)
-    except Exception:
-        pass
-    return default
-
-
-def _write_local_json(file_path: str, obj):
-    try:
-        with open(file_path, "w") as f:
-            f.write(json.dumps(obj))
-    except Exception:
-        pass
-
-
-def _read_local_set(file_path: str) -> set:
-    out = set()
-    data = _read_local_json(file_path, [])
-    if isinstance(data, list):
-        for x in data:
-            try:
-                out.add(int(x))
-            except Exception:
-                pass
-    return out
-
-
-def _write_local_set(file_path: str, s: set):
-    _write_local_json(file_path, sorted(int(x) for x in s))
-
-
-def save_pending_join_message_id(user_id: int, message_id: int):
-    uid_str = str(int(user_id))
-    mid_str = str(int(message_id))
-    if redis_enabled():
-        redis_cmd(["HSET", PENDING_JOIN_MSG_HASH_KEY, uid_str, mid_str])
-    data = _read_local_json(PENDING_JOIN_MSG_FILE, {})
-    data[uid_str] = int(message_id)
-    _write_local_json(PENDING_JOIN_MSG_FILE, data)
-
-
-def get_pending_join_message_id(user_id: int) -> int | None:
-    uid_str = str(int(user_id))
-    if redis_enabled():
-        res = redis_cmd(["HGET", PENDING_JOIN_MSG_HASH_KEY, uid_str])
-        if res is not None and str(res).strip().isdigit():
-            return int(str(res).strip())
-    data = _read_local_json(PENDING_JOIN_MSG_FILE, {})
-    val = data.get(uid_str)
-    return int(val) if val is not None else None
-
-
-def clear_pending_join_message_id(user_id: int):
-    uid_str = str(int(user_id))
-    if redis_enabled():
-        redis_cmd(["HDEL", PENDING_JOIN_MSG_HASH_KEY, uid_str])
-    data = _read_local_json(PENDING_JOIN_MSG_FILE, {})
-    data.pop(uid_str, None)
-    _write_local_json(PENDING_JOIN_MSG_FILE, data)
-
-
-async def clear_pending_join_message(context: ContextTypes.DEFAULT_TYPE, user_id: int, fallback_message_id: int = None):
-    msg_id = get_pending_join_message_id(user_id) or fallback_message_id
-    if msg_id:
-        try:
-            await context.bot.delete_message(chat_id=user_id, message_id=int(msg_id))
-        except Exception as e:
-            logging.error(f"Delete pending join message error ({user_id}/{msg_id}): {e}")
-    clear_pending_join_message_id(user_id)
-
-
 def _key_to_redis_and_file(key_or_file: str):
     if key_or_file == JOIN_COUNTER_KEY or "join" in key_or_file:
         return JOIN_COUNTER_KEY, JOIN_COUNTER_FILE
@@ -608,12 +382,23 @@ def get_current_count(key_or_file: str) -> int:
 
 
 def _read_local_period_dict() -> dict:
-    d = _read_local_json(PERIOD_COUNTS_FILE, {})
-    return d if isinstance(d, dict) else {}
+    try:
+        if os.path.exists(PERIOD_COUNTS_FILE):
+            with open(PERIOD_COUNTS_FILE, "r") as f:
+                raw = f.read().strip()
+                if raw:
+                    return json.loads(raw)
+    except Exception:
+        pass
+    return {}
 
 
 def _write_local_period_dict(data: dict):
-    _write_local_json(PERIOD_COUNTS_FILE, data)
+    try:
+        with open(PERIOD_COUNTS_FILE, "w") as f:
+            f.write(json.dumps(data))
+    except Exception:
+        pass
 
 
 def increment_activity_counters(event_type: str) -> dict:
@@ -659,36 +444,6 @@ def increment_activity_counters(event_type: str) -> dict:
     }
 
 
-def get_blocked_users() -> set:
-    blocked = _read_local_set(BLOCKED_DB_FILE)
-    if redis_enabled():
-        res = redis_cmd(["SMEMBERS", BLOCKED_USERS_SET_KEY])
-        if isinstance(res, list):
-            for x in res:
-                try:
-                    blocked.add(int(x))
-                except Exception:
-                    pass
-    return blocked
-
-
-def mark_user_blocked(uid: int):
-    blocked = _read_local_set(BLOCKED_DB_FILE)
-    blocked.add(int(uid))
-    _write_local_set(BLOCKED_DB_FILE, blocked)
-    if redis_enabled():
-        redis_cmd(["SADD", BLOCKED_USERS_SET_KEY, str(int(uid))])
-
-
-def reset_blocked_users() -> int:
-    blocked = get_blocked_users()
-    count = len(blocked)
-    _write_local_set(BLOCKED_DB_FILE, set())
-    if redis_enabled():
-        redis_cmd(["DEL", BLOCKED_USERS_SET_KEY])
-    return count
-
-
 def get_full_activity_stats() -> dict:
     now_pkt = get_pkt_now()
     day_str = now_pkt.strftime("%Y-%m-%d")
@@ -712,13 +467,11 @@ def get_full_activity_stats() -> dict:
             ["SCARD", START_USERS_SET_KEY],
             ["SCARD", JOIN_USERS_SET_KEY],
             ["SCARD", ALERTS_OPT_OUT_KEY],
-            ["SCARD", BLOCKED_USERS_SET_KEY],
         ])
-        if isinstance(res, list) and len(res) == len(keys) + 5:
+        if isinstance(res, list) and len(res) == len(keys) + 4:
             vals = [int(x) if (x is not None and str(x).strip().isdigit()) else 0 for x in res]
             total_u = max(vals[9], len(_read_local_users()))
             alerts_off = vals[12]
-            blocked_cnt = vals[13]
             wins, losses = vals[6], vals[7]
             tot_sig = wins + losses
             win_rate = round((wins / tot_sig) * 100, 1) if tot_sig > 0 else 88.5
@@ -726,7 +479,6 @@ def get_full_activity_stats() -> dict:
                 "day_str": day_str,
                 "month_str": month_str,
                 "total_users": total_u,
-                "blocked_users": blocked_cnt,
                 "start_unique_users": vals[10],
                 "join_unique_users": vals[11],
                 "alerts_active_users": max(0, total_u - alerts_off),
@@ -744,7 +496,6 @@ def get_full_activity_stats() -> dict:
 
     p = _read_local_period_dict()
     local_u = _read_local_users()
-    blocked_cnt = len(get_blocked_users())
     wins = _read_local_int(WIN_COUNTER_FILE)
     losses = _read_local_int(LOSS_COUNTER_FILE)
     tot_sig = wins + losses
@@ -753,7 +504,6 @@ def get_full_activity_stats() -> dict:
         "day_str": day_str,
         "month_str": month_str,
         "total_users": len(local_u),
-        "blocked_users": blocked_cnt,
         "start_unique_users": 0,
         "join_unique_users": 0,
         "alerts_active_users": len(local_u),
@@ -787,7 +537,6 @@ def build_stats_message(st: dict) -> str:
         f'{ce(E_SHOOTING_STAR, "📊")} 𝐁𝐎𝐓 𝐒𝐓𝐀𝐓𝐈𝐒𝐓𝐈𝐂𝐒 & 𝐀𝐍𝐀𝐋𝐘𝐓𝐈𝐂𝐒 {ce(E_SHOOTING_STAR, "📊")}\n\n'
         f'{ce(E_DIAMOND, "💎")} 𝐏𝐄𝐑𝐌𝐀𝐍𝐄𝐍𝐓 𝐃𝐀𝐓𝐀𝐁𝐀𝐒𝐄\n'
         f'{ce(E_PEOPLE_GROUP, "👥")} <b>Saved Users (Permanent):</b> <code>{st["total_users"]}</code>\n'
-        f'{ce(E_WARN_TRIANGLE, "🚫")} <b>Quarantined Blocked:</b> <code>{st["blocked_users"]}</code>\n'
         f'{ce(E_LIGHTNING, "⚡")} <b>Total /start Users:</b> <code>{st["start_unique_users"]}</code>\n'
         f'{ce(E_TARGET_RING, "🎯")} <b>Total Join Users:</b> <code>{st["join_unique_users"]}</code>\n'
         f'{ce(E_BELL_GOLD, "🔔")} <b>Active Alerts Users:</b> <code>{st["alerts_active_users"]}</code>\n\n'
@@ -805,11 +554,25 @@ def build_stats_message(st: dict) -> str:
 
 
 def _read_local_users() -> set:
-    return _read_local_set(USERS_DB_FILE)
+    users = set()
+    try:
+        if os.path.exists(USERS_DB_FILE):
+            with open(USERS_DB_FILE, "r") as f:
+                content = f.read().strip()
+                if content:
+                    for item in json.loads(content):
+                        users.add(int(item))
+    except Exception as e:
+        logging.error(f"Read local users error: {e}")
+    return users
 
 
 def _write_local_users(users: set):
-    _write_local_set(USERS_DB_FILE, users)
+    try:
+        with open(USERS_DB_FILE, "w") as f:
+            f.write(json.dumps(sorted(int(u) for u in users)))
+    except Exception as e:
+        logging.error(f"Write local users error: {e}")
 
 
 def save_user_permanent(user, source_tag: str = "interaction"):
@@ -828,7 +591,6 @@ def save_user_permanent(user, source_tag: str = "interaction"):
         cmds = [
             ["SADD", SHARED_USERS_SET_KEY, str(uid)],
             ["SADD", USERS_SET_KEY, str(uid)],
-            ["SREM", BLOCKED_USERS_SET_KEY, str(uid)],
         ]
         if source_tag == "start":
             cmds.append(["SADD", START_USERS_SET_KEY, str(uid)])
@@ -878,41 +640,6 @@ def get_total_users() -> int:
     return len(get_all_users())
 
 
-def increment_user_signal_usage(user_id: int, kind: str):
-    uid_str = str(int(user_id))
-    if redis_enabled():
-        redis_cmd(["HINCRBY", USER_SIG_USAGE_HASH_KEY, f"{uid_str}:{kind}", 1])
-        return
-    data = _read_local_json(USER_SIG_USAGE_FILE, {})
-    u = data.get(uid_str, {"otc": 0, "live": 0, "future": 0})
-    u[kind] = int(u.get(kind, 0)) + 1
-    data[uid_str] = u
-    _write_local_json(USER_SIG_USAGE_FILE, data)
-
-
-def get_user_signal_usage(user_id: int) -> dict:
-    uid_str = str(int(user_id))
-    if redis_enabled():
-        res = redis_pipeline([
-            ["HGET", USER_SIG_USAGE_HASH_KEY, f"{uid_str}:otc"],
-            ["HGET", USER_SIG_USAGE_HASH_KEY, f"{uid_str}:live"],
-            ["HGET", USER_SIG_USAGE_HASH_KEY, f"{uid_str}:future"],
-        ])
-        if isinstance(res, list) and len(res) == 3:
-            return {
-                "otc": int(res[0] or 0),
-                "live": int(res[1] or 0),
-                "future": int(res[2] or 0),
-            }
-    data = _read_local_json(USER_SIG_USAGE_FILE, {})
-    u = data.get(uid_str, {})
-    return {
-        "otc": int(u.get("otc", 0)),
-        "live": int(u.get("live", 0)),
-        "future": int(u.get("future", 0)),
-    }
-
-
 def set_trader_record(user_id: int, status: str, access_key: str = None):
     uid_str = str(int(user_id))
     existing_key = access_key
@@ -959,22 +686,28 @@ def set_trader_record(user_id: int, status: str, access_key: str = None):
         logging.error(f"Set trader record error: {e}")
 
 
-def get_trader_record(user_id: int) -> dict:
+def get_trader_access_key(user_id: int) -> str:
     uid_str = str(int(user_id))
-    raw_val = redis_cmd(["HGET", VERIFIED_USERS_HASH_KEY, uid_str]) if redis_enabled() else _read_local_json(VERIFIED_USERS_FILE, {}).get(uid_str)
+    raw_val = None
+    if redis_enabled():
+        raw_val = redis_cmd(["HGET", VERIFIED_USERS_HASH_KEY, uid_str])
+    elif os.path.exists(VERIFIED_USERS_FILE):
+        try:
+            with open(VERIFIED_USERS_FILE, "r") as f:
+                d = json.loads(f.read() or "{}")
+                raw_val = d.get(uid_str)
+        except Exception:
+            raw_val = None
+
     if raw_val:
         try:
             parsed = json.loads(raw_val) if isinstance(raw_val, str) else raw_val
-            if isinstance(parsed, dict):
-                return parsed
+            k = parsed.get("access_key")
+            if k in ACCESS_TARGETS:
+                return k
         except Exception:
             pass
-    return {"status": "FREE", "access_key": "vip"}
-
-
-def get_trader_access_key(user_id: int) -> str:
-    k = get_trader_record(user_id).get("access_key")
-    return k if k in ACCESS_TARGETS else "vip"
+    return "vip"
 
 
 def is_alerts_enabled(user_id: int) -> bool:
@@ -1033,191 +766,6 @@ def get_accuracy_summary() -> dict:
     total = wins + losses
     win_rate = round((wins / total) * 100, 1) if total > 0 else 88.5
     return {"wins": wins, "losses": losses, "total": total, "win_rate": win_rate}
-
-
-# Pending Broadcast 3 Drafts
-def save_pending_draft(draft_id: str, draft_data: dict):
-    raw = json.dumps(draft_data)
-    if redis_enabled():
-        redis_pipeline([
-            ["HSET", PENDING_BCAST_HASH_KEY, draft_id, raw],
-            ["SET", ADMIN_ACTIVE_DRAFT_KEY, draft_id],
-        ])
-    store = _read_local_json(PENDING_BCAST_FILE, {"drafts": {}, "active": ""})
-    store["drafts"][draft_id] = draft_data
-    store["active"] = draft_id
-    _write_local_json(PENDING_BCAST_FILE, store)
-
-
-def get_pending_draft(draft_id: str = None) -> tuple[str, dict | None]:
-    if not draft_id:
-        if redis_enabled():
-            draft_id = redis_cmd(["GET", ADMIN_ACTIVE_DRAFT_KEY])
-        if not draft_id:
-            store = _read_local_json(PENDING_BCAST_FILE, {"drafts": {}, "active": ""})
-            draft_id = store.get("active", "")
-    if not draft_id:
-        return "", None
-    if redis_enabled():
-        raw = redis_cmd(["HGET", PENDING_BCAST_HASH_KEY, str(draft_id)])
-        if raw:
-            try:
-                return str(draft_id), json.loads(raw)
-            except Exception:
-                pass
-    store = _read_local_json(PENDING_BCAST_FILE, {"drafts": {}, "active": ""})
-    d = store.get("drafts", {}).get(str(draft_id))
-    return str(draft_id), d
-
-
-def delete_pending_draft(draft_id: str):
-    if redis_enabled():
-        redis_pipeline([
-            ["HDEL", PENDING_BCAST_HASH_KEY, str(draft_id)],
-            ["DEL", ADMIN_ACTIVE_DRAFT_KEY],
-        ])
-    store = _read_local_json(PENDING_BCAST_FILE, {"drafts": {}, "active": ""})
-    store.get("drafts", {}).pop(str(draft_id), None)
-    if store.get("active") == str(draft_id):
-        store["active"] = ""
-    _write_local_json(PENDING_BCAST_FILE, store)
-
-
-async def deliver_to_users(
-    context: ContextTypes.DEFAULT_TYPE,
-    from_chat_id: int,
-    message_id: int,
-    fallback_text: str = None,
-    reply_markup: InlineKeyboardMarkup = None,
-    photo_file_id: str = None,
-    sticker_file_id: str = None,
-    plain_text: str = None,
-) -> dict:
-    all_users = get_all_users()
-    blocked_users = get_blocked_users()
-    targets = [uid for uid in all_users if uid not in blocked_users]
-
-    delivered = 0
-    newly_blocked = 0
-    failed = 0
-
-    has_html_text = bool(fallback_text and str(fallback_text).strip())
-    has_plain_text = bool(plain_text and str(plain_text).strip())
-    clean_plain = (
-        plain_text.strip()
-        if has_plain_text
-        else html.unescape(re.sub(r"<[^>]+>", "", fallback_text or "")).strip()
-    )
-
-    for uid in targets:
-        sent_ok = False
-        for attempt in range(2):
-            try:
-                if photo_file_id:
-                    caption_val = fallback_text if has_html_text else (clean_plain or None)
-                    try:
-                        await context.bot.send_photo(
-                            chat_id=uid,
-                            photo=photo_file_id,
-                            caption=caption_val or None,
-                            reply_markup=reply_markup,
-                            parse_mode="HTML" if (caption_val and has_html_text) else None,
-                        )
-                    except Exception:
-                        await context.bot.copy_message(
-                            chat_id=uid,
-                            from_chat_id=from_chat_id,
-                            message_id=message_id,
-                            reply_markup=reply_markup,
-                        )
-                elif sticker_file_id:
-                    await context.bot.copy_message(
-                        chat_id=uid,
-                        from_chat_id=from_chat_id,
-                        message_id=message_id,
-                    )
-                elif has_html_text or clean_plain:
-                    txt = fallback_text if has_html_text else clean_plain
-                    try:
-                        await context.bot.send_message(
-                            chat_id=uid,
-                            text=txt,
-                            reply_markup=reply_markup,
-                            parse_mode="HTML" if has_html_text else None,
-                            disable_web_page_preview=True,
-                        )
-                    except Exception as e_html:
-                        logging.error(f"HTML broadcast failed for {uid}: {e_html}")
-                        try:
-                            await context.bot.send_message(
-                                chat_id=uid,
-                                text=clean_plain or txt,
-                                reply_markup=reply_markup,
-                                disable_web_page_preview=True,
-                            )
-                        except Exception as e_plain:
-                            logging.error(f"Plain broadcast failed for {uid}: {e_plain}")
-                            await context.bot.copy_message(
-                                chat_id=uid,
-                                from_chat_id=from_chat_id,
-                                message_id=message_id,
-                                reply_markup=reply_markup,
-                            )
-                else:
-                    await context.bot.copy_message(
-                        chat_id=uid,
-                        from_chat_id=from_chat_id,
-                        message_id=message_id,
-                        reply_markup=reply_markup,
-                    )
-                delivered += 1
-                sent_ok = True
-                break
-            except Forbidden:
-                mark_user_blocked(uid)
-                newly_blocked += 1
-                break
-            except RetryAfter as ra:
-                await asyncio.sleep(min(float(ra.retry_after) + 0.5, 5.0))
-            except Exception as ex:
-                err_s = str(ex).lower()
-                if "blocked" in err_s or "deactivated" in err_s or "user is deactivated" in err_s:
-                    mark_user_blocked(uid)
-                    newly_blocked += 1
-                    break
-                if attempt == 0:
-                    await asyncio.sleep(0.2)
-                else:
-                    failed += 1
-                    break
-        if sent_ok:
-            await asyncio.sleep(0.03)
-
-    return {
-        "total_saved": len(all_users),
-        "skipped_blocked": len(blocked_users),
-        "delivered": delivered,
-        "newly_blocked": newly_blocked,
-        "failed": failed,
-    }
-
-
-async def sync_menu_commands(application: Application):
-    global MENU_COMMANDS_SYNCED
-    if MENU_COMMANDS_SYNCED:
-        return
-    try:
-        await application.bot.set_my_commands([
-            BotCommand("start", "🚀 𝐒𝐓𝐀𝐑𝐓 𝐓𝐇𝐄 𝐁𝐎𝐓 & 𝐎𝐏𝐄𝐍 𝐃𝐀𝐒𝐇𝐁𝐎𝐀𝐑𝐃 🚀"),
-            BotCommand("channel", "📢 𝐉𝐎𝐈𝐍 𝐌.𝐊 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐂𝐇𝐀𝐍𝐍𝐄𝐋"),
-            BotCommand("contact", "💬 𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑 👑"),
-            BotCommand("signals", "📊 𝐆𝐄𝐓 𝐋𝐈𝐕𝐄 𝐎𝐓𝐂 𝐒𝐈𝐆𝐍𝐀𝐋𝐒"),
-            BotCommand("vip", "💎 𝐉𝐎𝐈𝐍 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏"),
-            BotCommand("profile", "👑 𝐌𝐘 𝐏𝐑𝐎𝐅𝐈𝐋𝐄 💎"),
-        ])
-        MENU_COMMANDS_SYNCED = True
-    except Exception as e:
-        logging.error(f"set_my_commands error: {e}")
 
 
 def format_compounding_breakdown(base_amount: float, payout_pct: float) -> str:
@@ -1328,46 +876,6 @@ def build_welcome_message(user_display: str) -> str:
     )
 
 
-def build_my_profile_text(user) -> str:
-    rec = get_trader_record(user.id)
-    status = (rec.get("status") or "FREE").upper()
-    is_vip = status == "APPROVED"
-    plan_label = "𝐕𝐈𝐏 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐀𝐂𝐓𝐈𝐕𝐄" if is_vip else f"𝐅𝐑𝐄𝐄 ({html.escape(status)})"
-    usage = get_user_signal_usage(user.id)
-    full_name = html.escape(f"{user.first_name or ''} {user.last_name or ''}".strip() or "Trader")
-    uname = html.escape(f"@{user.username}" if user.username else "No Username")
-    joined_str = get_pkt_now().strftime("%d %b %Y")
-
-    return (
-        f'{ce(E_CROWN, "👑")} 𝐌𝐘 𝐏𝐑𝐎𝐅𝐈𝐋𝐄 {ce(E_CROWN, "👑")}\n'
-        f'━━━━━━━━━━━━━━━━━━\n'
-        f'{ce(E_PEOPLE_GROUP, "👤")} <b>Name:</b> <b>{full_name}</b>\n'
-        f'{ce(E_BOT_ICON, "🕵🏻‍♂️")} <b>Username:</b> <b>{uname}</b>\n'
-        f'{ce(E_LOCK_BLUE, "🆔")} <b>User ID:</b> <code>{user.id}</code>\n'
-        f'{ce(E_BTN_SESSION_CAL, "📅")} <b>Active Since:</b> <b>{joined_str}</b>\n'
-        f'{ce(E_DIAMOND, "💎")} <b>Membership:</b> <b>{plan_label}</b>\n\n'
-        f'{ce(E_START_STATS, "📊")} 𝐒𝐈𝐆𝐍𝐀𝐋𝐒 𝐔𝐒𝐀𝐆𝐄\n'
-        f'• {ce(E_BTN_OTC_BARS, "📊")} <b>OTC Signals:</b> <code>{usage["otc"]}</code>\n'
-        f'• {ce(E_FOUR_STARS, "📈")} <b>Live Analysis Signals:</b> <code>{usage["live"]}</code>\n'
-        f'• {ce(E_STOPWATCH, "🔮")} <b>Future Signals Lists:</b> <code>{usage["future"]}</code>\n\n'
-        f'{ce(E_SHIELD_BLUE, "🛡")} <b>Status:</b> <b>{"VIP Access Unlocked" if is_vip else "Verify Trader ID for VIP Groups"}</b>'
-    )
-
-
-def my_profile_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
-        [
-            btn("𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏", "danger", E_DIAMOND, callback_data="mk_premium_vip"),
-            btn("𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐂𝐇𝐀𝐍𝐍𝐄𝐋", "success", E_TARGET_RING, url=CHANNEL_LINK),
-        ],
-        [
-            btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
-            btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"),
-        ],
-        [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "success", E_FOUR_STARS, callback_data="back_home")],
-    ])
-
-
 async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT_TYPE, source_action: str):
     try:
         user = update.effective_user if update and update.effective_user else getattr(update.chat_join_request, 'from_user', None)
@@ -1380,7 +888,6 @@ async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT
         save_user_permanent(user, event_type)
         counts = increment_activity_counters(event_type)
         total_saved = get_total_users()
-        blocked_cnt = len(get_blocked_users())
 
         user_id = user.id
         username = f"@{user.username}" if user.username else "No Username"
@@ -1410,7 +917,7 @@ async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT
             f'{ce(E_START_STATS, "📊")} 𝐓𝐨𝐝𝐚𝐲 {label_title}: <b>#{counts["daily"]}</b>\n'
             f'{ce(E_BTN_SESSION_CAL, "📅")} 𝐌𝐨𝐧𝐭𝐡𝐥𝐲 {label_title}: <b>#{counts["monthly"]}</b>\n'
             f'{ce(E_TROPHY_CUP, "🏆")} 𝐋𝐢𝐟𝐞𝐭𝐢𝐦𝐞 {label_title}: <b>#{counts["lifetime"]}</b>\n'
-            f'{ce(E_DIAMOND, "💎")} 𝐓𝐨𝐭𝐚𝐥 𝐒𝐚𝐯𝐞𝐝 𝐔𝐬𝐞𝐫𝐬: <b>{total_saved}</b> (Blocked: <b>{blocked_cnt}</b>)\n'
+            f'{ce(E_DIAMOND, "💎")} 𝐓𝐨𝐭𝐚𝐥 𝐒𝐚𝐯𝐞𝐝 𝐔𝐬𝐞𝐫𝐬: <b>{total_saved}</b>\n'
             f'{ce(E_STOPWATCH, "🕐")} 𝐓𝐢𝐦𝐞: <b>{current_time}</b>\n'
             f'{ce(E_LIGHTNING, "📱")} 𝐒𝐨𝐮𝐫𝐜𝐞: <b>{html.escape(str(source_action))}</b>\n'
             f'━━━━━━•❅•°•❈•°•❅•━━━━━━\n'
@@ -1422,7 +929,6 @@ async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT
             [btn("🤖 𝐎𝐏𝐄𝐍 𝐓𝐇𝐄 𝐁𝐎𝐓", "success", E_BOT_ICON, url=f"https://t.me/{BOT_USERNAME.lstrip('@')}")],
         ])
 
-        sent_to_log = False
         try:
             photos = await context.bot.get_user_profile_photos(user_id=user_id, limit=1)
             if photos.total_count > 0:
@@ -1434,7 +940,6 @@ async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT
                     reply_markup=log_kb,
                     parse_mode="HTML"
                 )
-                sent_to_log = True
             else:
                 await context.bot.send_message(
                     chat_id=LOG_CHANNEL_ID,
@@ -1442,39 +947,20 @@ async def send_data_to_log_channel(update: Update, context: ContextTypes.DEFAULT
                     reply_markup=log_kb,
                     parse_mode="HTML"
                 )
-                sent_to_log = True
         except Exception as inner_e:
-            logging.error(f"Photo/log sending error ({LOG_CHANNEL_ID}): {inner_e}")
-            try:
-                await context.bot.send_message(
-                    chat_id=LOG_CHANNEL_ID,
-                    text=log_msg,
-                    reply_markup=log_kb,
-                    parse_mode="HTML"
-                )
-                sent_to_log = True
-            except Exception as text_e:
-                logging.error(f"LOG_CHANNEL_ID message error ({LOG_CHANNEL_ID}): {text_e}")
-
-        if not sent_to_log and is_join:
-            try:
-                await context.bot.send_message(
-                    chat_id=ADMIN_USER_ID,
-                    text=f'⚠️ <b>Log Channel Post Failed</b> (<code>{LOG_CHANNEL_ID}</code>) for join request user <code>{user_id}</code>.',
-                    parse_mode="HTML"
-                )
-            except Exception:
-                pass
+            logging.error(f"Photo sending error: {inner_e}")
+            await context.bot.send_message(
+                chat_id=LOG_CHANNEL_ID,
+                text=log_msg,
+                reply_markup=log_kb,
+                parse_mode="HTML"
+            )
     except Exception as e:
         logging.error(f"Log error: {e}")
 
 
 def main_menu_keyboard():
     keyboard = [
-        [
-            btn("𝐌𝐘 𝐏𝐑𝐎𝐅𝐈𝐋𝐄", "danger", E_CROWN, callback_data="my_profile"),
-            btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "success", E_CHECK_GREEN, callback_data="verify_id_choose"),
-        ],
         [
             btn("𝐎𝐓𝐂 𝐋𝐢𝐯𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "primary", E_BTN_OTC_BARS, callback_data="otc_live"),
             btn("𝐀𝐧𝐚𝐥𝐲𝐬𝐢𝐬 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "success", E_FOUR_STARS, callback_data="analysis_signals"),
@@ -1518,6 +1004,12 @@ def main_menu_keyboard():
             btn("𝐌.𝐊 𝐀𝐈 𝐒𝐈𝐆𝐍𝐀𝐋𝐒 𝐏𝐑𝐎", "success", E_BTN_AI_ROCKET, callback_data="ai_signals_pro"),
         ],
         [
+            btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"),
+        ],
+        [
+            btn("𝐌.𝐊 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓", "primary", E_CROWN, url=OTHER_BOT_LINK),
+        ],
+        [
             btn("𝐉𝐎𝐈𝐍 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐂𝐇𝐀𝐍𝐍𝐄𝐋", "success", E_DIAMOND, url=CHANNEL_LINK),
         ],
         [
@@ -1529,118 +1021,66 @@ def main_menu_keyboard():
 
 async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     req = update.chat_join_request
-    if not req or not req.from_user:
+    if not req:
         return
 
     user = req.from_user
-    save_user_permanent(user, "join")
+    if user:
+        save_user_permanent(user, "join")
     await send_data_to_log_channel(update, context, "Channel Join Request")
 
-    real_user_name = html.escape(user.first_name or "Trader")
+    safe_user = html.escape(get_user_display_name(update))
+    dm_ico = ce(E_DIAMOND, "💎")
 
     pending_msg = (
-        f'{ce(E_CROWN, "👑")} {ce(E_FOUR_STARS, "✨")} 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎 𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓 {ce(E_FOUR_STARS, "✨")} {ce(E_CROWN, "👑")}\n\n'
-        f'{ce(E_DIAMOND, "💎")} 𝐇𝐄𝐋𝐋𝐎, {real_user_name}!\n\n'
-        f'{ce(E_STOPWATCH, "⏱")} 𝐉𝐎𝐈𝐍 𝐑𝐄𝐐𝐔𝐄𝐒𝐓 𝐏𝐄𝐍𝐃𝐈𝐍𝐆 {ce(E_STOPWATCH, "⏱")}\n\n'
-        f'{ce(E_CHAT_BUBBLE, "💌")} <b>Your join request has been received and is currently pending admin approval. You\'ll get access once your request is accepted.</b> {ce(E_HEART_RED, "❤️")}\n\n'
-        f'{ce(E_SHIELD_BLUE, "📜")} 𝐂𝐎𝐌𝐌𝐔𝐍𝐈𝐓𝐘 𝐆𝐔𝐈𝐃𝐄𝐋𝐈𝐍𝐄𝐒\n\n'
-        f'{ce(E_TARGET_RING, "🎯")} 𝐅𝐎𝐋𝐋𝐎𝐖 𝐀𝐋𝐋 𝐒𝐄𝐒𝐒𝐈𝐎𝐍𝐒\n'
-        f'{ce(E_STOPWATCH, "⏱")} <b>Join on time and stay active during scheduled sessions.</b>\n\n'
-        f'{ce(E_MEDAL_RIBBON, "📝")} 𝐒𝐄𝐍𝐃 𝐅𝐄𝐄𝐃𝐁𝐀𝐂𝐊\n'
-        f'{ce(E_CHECK_GREEN, "✅")} <b>Submit your session feedback after every session.</b>\n\n'
-        f'{ce(E_SHOOTING_STAR, "📊")} 𝐒𝐓𝐀𝐘 𝐔𝐏𝐃𝐀𝐓𝐄𝐃\n'
-        f'{ce(E_LIGHTNING, "⚡")} <b>Follow official announcements and market updates.</b>\n\n'
-        f'{ce(E_SEND_PLANE, "🤝")} 𝐌𝐀𝐈𝐍𝐓𝐀𝐈𝐍 𝐃𝐈𝐒𝐂𝐈𝐏𝐋𝐈𝐍𝐄\n'
-        f'{ce(E_SHIELD_BADGE, "💎")} <b>Respect community rules and follow the instructions.</b>\n\n'
-        f'{ce(E_WARN_TRIANGLE, "⚠️")} 𝐌𝐀𝐍𝐀𝐆𝐄 𝐑𝐈𝐒𝐊 𝐖𝐈𝐒𝐄𝐋𝐘\n'
-        f'<b>Never make decisions without understanding the risks.</b>\n\n'
-        f'{ce(E_FOUR_STARS, "🚀")} 𝐀𝐂𝐂𝐄𝐒𝐒 𝐀𝐋𝐋 𝐁𝐎𝐓 𝐅𝐄𝐀𝐓𝐔𝐑𝐄𝐒\n\n'
-        f'{ce(E_PIN_DOT, "👇")} 𝐂𝐋𝐈𝐂𝐊 𝐓𝐎 𝐎𝐏𝐄𝐍 𝐁𝐎𝐓 𝐃𝐀𝐒𝐇𝐁𝐎𝐀𝐑𝐃'
-    )
+    f'{ce(E_LIGHTNING_RED, "⚡")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐑𝐎𝐅𝐈𝐓 𝐁𝐎𝐎𝐒𝐓 — 𝐕𝐈𝐏 𝐎𝐏𝐄𝐍 {ce(E_LIGHTNING_RED, "⚡")}\n\n'
+    f'{ce(E_CHAT_BUBBLE, "💬")} 𝐋𝐞𝐭’𝐬 𝐆𝐨, {safe_user}!\n'
+    f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 — 𝐒𝐦𝐚𝐥𝐥 𝐒𝐭𝐚𝐫𝐭, 𝐁𝐢𝐠 𝐏𝐮𝐬𝐡 {ce(E_HEART_RED, "❤️")}\n\n'
+    f'{ce(E_FIRE, "🔥")} 𝐈𝐍𝐒𝐈𝐃𝐄 𝐕𝐈𝐏:\n'
+    f'{ce(E_CHECK_GREEN, "✅")} 𝟏𝟎 𝐅𝐫𝐞𝐞 𝐐𝐮𝐨𝐭𝐞𝐱 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐓𝐨 𝐊𝐢𝐜𝐤 𝐎𝐟𝐟 {ce(E_SHOOTING_STAR, "🌟")}\n'
+    f'{ce(E_FOUR_STARS, "✨")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐫𝐨𝐟𝐢𝐭 𝐏𝐮𝐬𝐡 & 𝐍𝐨𝐧-𝐒𝐭𝐨𝐩 𝐒𝐮𝐫𝐞𝐬𝐡𝐨𝐭𝐬 {dm_ico}\n'
+    f'{ce(E_SHIELD_BLUE, "🛡️")} 𝐒𝐦𝐚𝐫𝐭 𝐑𝐢𝐬𝐤 𝐂𝐨𝐧𝐭𝐫𝐨𝐥 & 𝐐𝐮𝐢𝐜𝐤 𝐑𝐞𝐜𝐨𝐯𝐞𝐫𝐲 {ce(E_FOUR_STARS, "✨")}\n'
+    f'{ce(E_MEDAL_RIBBON, "🏅")} 𝐋𝐢𝐯𝐞 𝐕𝐈𝐏 𝐒𝐞𝐬𝐬𝐢𝐨𝐧𝐬 & 𝐂𝐥𝐞𝐚𝐧 𝐄𝐧𝐭𝐫𝐢𝐞𝐬 {ce(E_TARGET_RING, "🎯")}\n\n'
+    f'{ce(E_SIREN_RED, "🚨")} 𝐒𝐩𝐨𝐭𝐬 𝐀𝐫𝐞 𝐂𝐥𝐨𝐬𝐢𝐧𝐠 — 𝐉𝐨𝐢𝐧 & 𝐏𝐢𝐧 𝐁𝐞𝐟𝐨𝐫𝐞 𝐍𝐞𝐱𝐭 𝐖𝐚𝐯𝐞! {ce(E_LIGHTNING, "⚡")}\n\n'
+    f'{ce(E_LINK_CHAIN, "🔗")} 𝐉𝐎𝐈𝐍 𝐇𝐄𝐑𝐄:\n'
+    f'{CHANNEL_LINK}\n\n'
+    f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 | 𝐄𝐋𝐈𝐓𝐄 𝐙𝐎𝐍𝐄 {ce(E_LIGHTNING, "⚡")}'
+)
 
     kb = InlineKeyboardMarkup([
-        [btn("𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐐𝐔𝐎𝐓𝐄𝐗 𝐀𝐂𝐂𝐎𝐔𝐍𝐓", "success", E_DIAMOND, url=QUOTEX_LINK)],
-        [
-            btn("𝐏𝐄𝐑𝐒𝐎𝐍𝐀𝐋 𝐒𝐄𝐒𝐒𝐈𝐎𝐍", "primary", E_CROWN, url="https://t.me/m/jY55Z4p_Yzhk"),
-            btn("𝐋𝐎𝐒𝐒 𝐑𝐄𝐂𝐎𝐕𝐄𝐑𝐘", "danger", E_SHIELD_BADGE, url="https://t.me/m/i7Y4TWPaMWZk"),
-        ],
-        [
-            btn("𝐕𝐈𝐏 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐀𝐂𝐂𝐄𝐒𝐒", "primary", E_DIAMOND, url="https://t.me/m/7LE78wShYTc0"),
-            btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
-        ],
-        [btn("𝐕𝐈𝐄𝐖 𝐂𝐇𝐀𝐍𝐍𝐄𝐋", "primary", E_TARGET_RING, url=CHANNEL_LINK)],
+        [btn("𝙹𝙾𝙸𝙽 𝙼.𝙺 𝙿𝚁𝙴𝙼𝙸𝚄𝙼 𝚅𝙸𝙿 𝙲𝙷𝙰𝙽𝙽𝙴𝙻", "danger", E_DIAMOND, url=CHANNEL_LINK)],
         [btn("𝐎𝐏𝐄𝐍 𝐁𝐎𝐓 𝐃𝐀𝐒𝐇𝐁𝐎𝐀𝐑𝐃", "success", E_FOUR_STARS, callback_data="pending_open_dashboard")],
-        pending_kb.inline_keyboard[0],
     ])
 
     try:
-        sent = await context.bot.send_message(
-            chat_id=user.id,
-            text=pending_msg,
-            reply_markup=kb,
-            parse_mode="HTML",
-            disable_web_page_preview=True
-        )
-        save_pending_join_message_id(user.id, sent.message_id)
-    except Forbidden:
-        mark_user_blocked(user.id)
-        logging.warning(f"Join request DM blocked by user {user.id}")
-        return
+        if PHOTO_URL:
+            await context.bot.send_photo(
+                chat_id=user.id,
+                photo=PHOTO_URL,
+                caption=pending_msg,
+                reply_markup=kb,
+                parse_mode="HTML"
+            )
+        else:
+            await context.bot.send_message(
+                chat_id=user.id,
+                text=pending_msg,
+                reply_markup=kb,
+                parse_mode="HTML",
+                disable_web_page_preview=True
+            )
     except Exception as e:
-        logging.error(f"Join request message error for {user.id}: {e}")
-
-    reply_kb = ReplyKeyboardMarkup(
-        [[KeyboardButton(
-            "𝐋𝐀𝐔𝐍𝐂𝐇 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓",
-            api_kwargs={"style": "primary", "icon_custom_emoji_id": str(E_BTN_AI_ROCKET)},
-        )]],
-        resize_keyboard=True,
-        one_time_keyboard=True,
-    )
-    try:
-        await context.bot.send_message(
-            chat_id=user.id,
-            text=f'{ce(E_PIN_DOT, "👇")} <b>Tap below to launch & open bot dashboard:</b>',
-            reply_markup=reply_kb,
-            parse_mode="HTML",
-        )
-    except Exception as e:
-        logging.error(f"Reply keyboard send error for {user.id}: {e}")
+        logging.error(f"Join request message error: {e}")
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user:
         save_user_permanent(update.effective_user, "start")
     context.user_data.pop("awaiting_trader_id", None)
-
-    is_join_sync = bool(context.args and context.args[0].strip().lower() == "join_sync")
-    source_label = "Join Request Launch Sync" if is_join_sync else "Bot /start Command"
-
-    if is_join_sync and update.effective_user:
-        await clear_pending_join_message(context, update.effective_user.id)
-
-    await send_data_to_log_channel(update, context, source_label)
+    await send_data_to_log_channel(update, context, "Bot /start Command")
     user_display = get_user_display_name(update)
     welcome_text = build_welcome_message(user_display)
     await update.message.reply_text(welcome_text, reply_markup=main_menu_keyboard(), parse_mode="HTML", disable_web_page_preview=True)
-
-
-async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.effective_user or not update.message:
-        return
-    save_user_permanent(update.effective_user, "interaction")
-    await update.message.reply_text(build_my_profile_text(update.effective_user), reply_markup=my_profile_keyboard(), parse_mode="HTML")
-
-
-async def reset_blocked_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    if not user or user.id != ADMIN_USER_ID:
-        return
-    restored = reset_blocked_users()
-    await update.message.reply_text(
-        f'{ce(E_CHECK_GREEN, "✅")} <b>Restored</b> <code>{restored}</code> <b>blocked users back to active list.</b>',
-        parse_mode="HTML"
-    )
 
 
 async def set_hook_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1689,12 +1129,12 @@ async def channel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
         f'{ce(E_TARGET_RING, "📢")} 𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐂𝐇𝐀𝐍𝐍𝐄𝐋\n\n'
         f'{ce(E_FOUR_STARS, "✨")} <b>Stay Connected • Stay Informed</b>\n\n'
-        f'{ce(E_FIRE, "🔥")} <b>Get the Latest Trading Updates, Market Analysis, Signal Updates, and Official Announcements.</b>\n\n'
+        f'{ce(E_DIAMOND, "💎")} <b>Get the Latest Trading Updates, Market Analysis, Signal Updates, and Official Announcements.</b>\n\n'
         f'{ce(E_PIN_DOT, "👇")} 𝐓𝐚𝐩 𝐭𝐡𝐞 𝐁𝐮𝐭𝐭𝐨𝐧 𝐁𝐞𝐥𝐨𝐰 𝐭𝐨 𝐉𝐨𝐢𝐧 𝐎𝐮𝐫 𝐎𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐂𝐡𝐚𝐧𝐧𝐞𝐥! {ce(E_TARGET_RING, "📢")}'
     )
     kb = InlineKeyboardMarkup([
         [btn("𝐉𝐎𝐈𝐍 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐂𝐇𝐀𝐍𝐍𝐄𝐋", "success", E_DIAMOND, url=CHANNEL_LINK)],
-        [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+        [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
     ])
     await update.message.reply_text(resp_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -1713,11 +1153,11 @@ async def signals_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     kb = InlineKeyboardMarkup([
         [
-            btn("𝐎𝐓𝐂 𝐋𝐢𝐯𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "primary", E_FIRE, callback_data="otc_live"),
+            btn("𝐎𝐓𝐂 𝐋𝐢𝐯𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "primary", E_DIAMOND, callback_data="otc_live"),
             btn("𝐀𝐧𝐚𝐥𝐲𝐬𝐢𝐬 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "success", E_FOUR_STARS, callback_data="analysis_signals"),
         ],
         [btn("𝐅𝐮𝐭𝐮𝐫𝐞 𝐒𝐢𝐠𝐧𝐚𝐥𝐬", "primary", E_STOPWATCH, callback_data="future_signals")],
-        [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+        [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
     ])
     await update.message.reply_text(resp_text, reply_markup=kb, parse_mode="HTML")
 
@@ -1738,7 +1178,7 @@ async def vip_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         [btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_vip")],
         [btn("𝐕𝐈𝐏 𝐉𝐎𝐈𝐍𝐈𝐍𝐆", "primary", E_DIAMOND, callback_data="vip_joining")],
         [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
-        [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+        [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
     ])
     await update.message.reply_text(resp_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -1755,7 +1195,7 @@ async def contact_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     kb = InlineKeyboardMarkup([
         [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑 𝐍𝐎𝐖", "danger", E_CROWN, url=ADMIN_USERNAME)],
-        [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+        [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
     ])
     await update.message.reply_text(contact_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -1784,7 +1224,7 @@ async def calc_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         + f'\n\n<i>(Tip: Use <code>/calc 30 85</code> for $30 base at 85% payout)</i>'
     )
     kb = InlineKeyboardMarkup([
-        [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+        [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
     ])
     await update.message.reply_text(text, reply_markup=kb, parse_mode="HTML")
 
@@ -1809,7 +1249,7 @@ async def approve_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         [btn(btn_title, b_style, b_emoji, url=grp_url)]
         for btn_title, grp_url, b_style, b_emoji in target_info["links"]
     ]
-    link_rows.append([btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "danger", E_FOUR_STARS, callback_data="back_home")])
+    link_rows.append([btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "danger", E_FOUR_STARS, callback_data="back_home")])
 
     try:
         msg = (
@@ -1894,14 +1334,11 @@ async def session_alert_command(update: Update, context: ContextTypes.DEFAULT_TY
     ])
 
     users = list(get_all_users())
-    blocked = get_blocked_users()
     sent = 0
     skipped_off = 0
     failed = 0
 
     for uid in users:
-        if uid in blocked:
-            continue
         if not is_alerts_enabled(uid):
             skipped_off += 1
             continue
@@ -1909,9 +1346,6 @@ async def session_alert_command(update: Update, context: ContextTypes.DEFAULT_TY
             await context.bot.send_message(chat_id=uid, text=alert_text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
             sent += 1
             await asyncio.sleep(0.03)
-        except Forbidden:
-            mark_user_blocked(uid)
-            failed += 1
         except Exception:
             failed += 1
 
@@ -1941,7 +1375,7 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     save_user_permanent(user, "interaction")
-    users = [uid for uid in get_all_users() if uid not in get_blocked_users()]
+    users = list(get_all_users())
     if not users:
         await update.message.reply_text(
             f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>No saved users found yet. Make sure Upstash Redis env vars are set on Vercel.</b>',
@@ -1972,26 +1406,28 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     reply_markup=reply_msg.reply_markup
                 )
             else:
-                try:
+                await context.bot.send_message(
+                    chat_id=uid,
+                    text=raw_text,
+                    parse_mode="HTML",
+                    disable_web_page_preview=True
+                )
+            success += 1
+            await asyncio.sleep(0.03)
+        except Exception:
+            try:
+                if not reply_msg and raw_text:
                     await context.bot.send_message(
                         chat_id=uid,
-                        text=raw_text,
+                        text=html.escape(raw_text),
                         parse_mode="HTML",
                         disable_web_page_preview=True
                     )
-                except Exception:
-                    await context.bot.send_message(
-                        chat_id=uid,
-                        text=raw_text,
-                        disable_web_page_preview=True
-                    )
-            success += 1
-            await asyncio.sleep(0.03)
-        except Forbidden:
-            mark_user_blocked(uid)
-            failed += 1
-        except Exception:
-            failed += 1
+                    success += 1
+                else:
+                    failed += 1
+            except Exception:
+                failed += 1
 
     await update.message.reply_text(
         f'{ce(E_CHECK_GREEN, "✅")} 𝐁𝐫𝐨𝐚𝐝𝐜𝐚𝐬𝐭 𝐂𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝!\n\n'
@@ -2008,7 +1444,7 @@ async def send_btn_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     save_user_permanent(user, "interaction")
-    users = [uid for uid in get_all_users() if uid not in get_blocked_users()]
+    users = list(get_all_users())
     if not users:
         await update.message.reply_text(
             f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>No saved users found yet.</b>',
@@ -2050,28 +1486,27 @@ async def send_btn_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     for uid in users:
         try:
+            await context.bot.send_message(
+                chat_id=uid,
+                text=msg_text,
+                reply_markup=kb,
+                parse_mode="HTML",
+                disable_web_page_preview=True
+            )
+            success += 1
+            await asyncio.sleep(0.03)
+        except Exception:
             try:
                 await context.bot.send_message(
                     chat_id=uid,
-                    text=msg_text,
+                    text=html.escape(msg_text),
                     reply_markup=kb,
                     parse_mode="HTML",
                     disable_web_page_preview=True
                 )
+                success += 1
             except Exception:
-                await context.bot.send_message(
-                    chat_id=uid,
-                    text=msg_text,
-                    reply_markup=kb,
-                    disable_web_page_preview=True
-                )
-            success += 1
-            await asyncio.sleep(0.03)
-        except Forbidden:
-            mark_user_blocked(uid)
-            failed += 1
-        except Exception:
-            failed += 1
+                failed += 1
 
     await update.message.reply_text(
         f'{ce(E_CHECK_GREEN, "✅")} <b>Button Broadcast Sent!</b>\n\n'
@@ -2084,96 +1519,52 @@ async def send_btn_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def forward_channel_posts(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
-        message = update.channel_post or update.edited_channel_post
-        if not message:
+        message = update.channel_post
+        if not message or int(message.chat.id) != int(BROADCAST_CHANNEL_ID):
             return
-        chat_id = int(message.chat.id)
-        channel_title = message.chat.title or "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓 𝐏𝐎𝐒𝐓𝐈𝐍𝐆𝐒"
-        post_key = f"{chat_id}:{message.message_id}:{message.edit_date or 'new'}"
+
+        post_key = f"{message.chat.id}:{message.message_id}"
         if redis_enabled():
-            if redis_cmd(["SADD", PROCESSED_POSTS_SET_KEY, post_key]) == 0:
+            already = redis_cmd(["SADD", PROCESSED_POSTS_SET_KEY, post_key])
+            if already == 0:
                 return
 
-        photo_id = message.photo[-1].file_id if message.photo else None
-        is_sticker = bool(message.sticker)
-        text_or_caption = message.caption_html or message.text_html or message.caption or message.text or ""
-        plain_raw = message.caption or message.text or ""
-
-        # Broadcast 1: Plain / No Buttons
-        if chat_id == int(BROADCAST_CHANNEL_PLAIN_ID):
-            res = await deliver_to_users(
-                context,
-                from_chat_id=chat_id,
-                message_id=message.message_id,
-                fallback_text=text_or_caption if not is_sticker else None,
-                reply_markup=None,
-                photo_file_id=photo_id,
-                sticker_file_id=message.sticker.file_id if is_sticker else None,
-                plain_text=plain_raw if not is_sticker else None,
-            )
-            get_next_count(CHANNEL_POST_COUNTER_KEY)
-            try:
-                await context.bot.send_message(
-                    chat_id=ADMIN_USER_ID,
-                    text=build_broadcast_report_text(channel_title, res),
-                    parse_mode="HTML"
-                )
-            except Exception:
-                pass
+        users = list(get_all_users())
+        if not users:
             return
 
-        # Broadcast 2: Fixed Buttons (CONTACT OWNER + START THE BOT)
-        if chat_id == int(BROADCAST_CHANNEL_FIXED_ID):
-            res = await deliver_to_users(
-                context,
-                from_chat_id=chat_id,
-                message_id=message.message_id,
-                fallback_text=text_or_caption if not is_sticker else None,
-                reply_markup=None if is_sticker else build_fixed_broadcast_2_keyboard(),
-                photo_file_id=photo_id,
-                sticker_file_id=message.sticker.file_id if is_sticker else None,
-                plain_text=plain_raw if not is_sticker else None,
-            )
-            get_next_count(CHANNEL_POST_COUNTER_KEY)
+        sent = 0
+        failed = 0
+        for uid in users:
             try:
-                await context.bot.send_message(
-                    chat_id=ADMIN_USER_ID,
-                    text=build_broadcast_report_text(channel_title, res),
-                    parse_mode="HTML"
+                await context.bot.copy_message(
+                    chat_id=uid,
+                    from_chat_id=message.chat.id,
+                    message_id=message.message_id,
+                    reply_markup=message.reply_markup
                 )
-            except Exception:
-                pass
-            return
+                sent += 1
+                await asyncio.sleep(0.03)
+            except Exception as ex:
+                failed += 1
+                logging.error(f"Forward error to user {uid}: {ex}")
 
-        # Broadcast 3: Ask-Before-Send
-        if chat_id == int(BROADCAST_CHANNEL_ASK_ID):
-            draft_id = uuid.uuid4().hex[:8]
-            draft_data = {
-                "from_chat_id": chat_id,
-                "channel_title": channel_title,
-                "message_id": message.message_id,
-                "photo_file_id": photo_id,
-                "is_sticker": is_sticker,
-                "sticker_file_id": message.sticker.file_id if is_sticker else None,
-                "text_or_caption": text_or_caption,
-                "plain_text": plain_raw,
-                "buttons": [],
-            }
-            save_pending_draft(draft_id, draft_data)
-            prompt_text = (
-                f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
-                f'{ce(E_BELL_GOLD, "🔔")} <b>Broadcast 3 Pending Draft</b> (<code>{draft_id}</code>)\n'
-                f'{ce(E_TARGET_RING, "📢")} <b>Channel:</b> {html.escape(channel_title)}\n\n'
-                f'{ce(E_FOUR_STARS, "✨")} <b>Post hold par hai. 2 ya 3 buttons ka reply bhejein:</b>\n\n'
-                f'<code>Btn1: 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐂𝐇𝐀𝐍𝐍𝐄𝐋 | {CHANNEL_LINK} | green\n'
-                f'Btn2: 𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑 | {ADMIN_USERNAME} | red\n'
-                f'Btn3: 𝐒𝐓𝐀𝐑𝐓 𝐓𝐇𝐄 𝐁𝐎𝐓 | {BOT_START_URL} | blue</code>'
+        get_next_count(CHANNEL_POST_COUNTER_KEY)
+
+        try:
+            await context.bot.send_message(
+                chat_id=ADMIN_USER_ID,
+                text=(
+                    f'{ce(E_CHECK_GREEN, "✅")} <b>Channel Auto-Broadcast Delivered!</b>\n\n'
+                    f'{ce(E_TARGET_RING, "📢")} <b>Channel:</b> {html.escape(message.chat.title or "Broadcast Channel")}\n'
+                    f'{ce(E_PEOPLE_GROUP, "👥")} <b>Total Saved Users:</b> <code>{len(users)}</code>\n'
+                    f'{ce(E_SEND_PLANE, "📨")} <b>Delivered:</b> <code>{sent}</code>\n'
+                    f'{ce(E_WARN_TRIANGLE, "❌")} <b>Blocked/Failed:</b> <code>{failed}</code>'
+                ),
+                parse_mode="HTML"
             )
-            kb = InlineKeyboardMarkup([[btn("𝐂𝐀𝐍𝐂𝐄𝐋 𝐃𝐑𝐀𝐅𝐓", "danger", E_BTN_DEL_CROSS, callback_data=f"bcast3_cancel:{draft_id}")]])
-            try:
-                await context.bot.send_message(chat_id=ADMIN_USER_ID, text=prompt_text, reply_markup=kb, parse_mode="HTML")
-            except Exception:
-                pass
+        except Exception:
+            pass
     except Exception as e:
         logging.error(f"Channel forward handler error: {e}")
 
@@ -2194,7 +1585,7 @@ async def verify_id_choose_handler(update: Update, context: ContextTypes.DEFAULT
         [btn("𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏", "success", E_DIAMOND, callback_data="verify_id_vip")],
         [btn("𝐃𝐀𝐈𝐋𝐘 𝟑 𝐒𝐓𝐄𝐏 𝐂𝐎𝐌𝐏𝐎𝐔𝐍𝐃𝐈𝐍𝐆", "primary", E_BTN_COMPOUND_BOLT, callback_data="verify_id_compound")],
         [btn("𝟑𝟎$ 𝐓𝐎 𝟓𝟎𝟎$ 𝐈𝐍 𝟕 𝐃𝐀𝐘𝐒 𝐕𝐈𝐏 𝐂𝐇𝐀𝐋𝐋𝐄𝐍𝐆𝐄", "success", E_TROPHY_CUP, callback_data="verify_id_tournament")],
-        [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "danger", E_FOUR_STARS, callback_data="back_home")],
+        [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "danger", E_FOUR_STARS, callback_data="back_home")],
     ])
     await context.bot.edit_message_text(
         text=text,
@@ -2239,7 +1630,7 @@ async def verify_id_start_handler(update: Update, context: ContextTypes.DEFAULT_
     )
     kb = InlineKeyboardMarkup([
         [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
-        [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+        [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
     ])
     sent = await context.bot.send_message(chat_id=query.message.chat.id, text=text, reply_markup=kb, parse_mode="HTML")
     context.user_data["verify_prompt_msg_id"] = sent.message_id
@@ -2321,7 +1712,7 @@ async def receive_trader_id_handler(update: Update, context: ContextTypes.DEFAUL
 
     user_kb = InlineKeyboardMarkup([
         [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME)],
-        [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
+        [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
     ])
 
     await context.bot.send_message(chat_id=user.id, text=user_success_text, reply_markup=user_kb, parse_mode="HTML")
@@ -2330,60 +1721,9 @@ async def receive_trader_id_handler(update: Update, context: ContextTypes.DEFAUL
 async def global_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not update.message.text:
         return
-    user = update.effective_user
-    if user:
-        save_user_permanent(user, "interaction")
+    if update.effective_user:
+        save_user_permanent(update.effective_user, "interaction")
     text = update.message.text.strip()
-
-    # Reply keyboard dock button: LAUNCH OFFICIAL BOT -> clear pending, remove dock, open dashboard + pending_kb
-    if "𝐋𝐀𝐔𝐍𝐂𝐇 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓" in text or "LAUNCH OFFICIAL BOT" in text.upper():
-        if user:
-            await clear_pending_join_message(context, user.id)
-        await update.message.reply_text(
-            f'{ce(E_BTN_AI_ROCKET, "🚀")} <b>Official Bot Activated!</b>',
-            reply_markup=ReplyKeyboardRemove(),
-            parse_mode="HTML",
-        )
-        welcome_text = build_welcome_message(get_user_display_name(update))
-        await update.message.reply_text(
-            welcome_text,
-            reply_markup=main_menu_keyboard(),
-            parse_mode="HTML",
-            disable_web_page_preview=True,
-        )
-        await update.message.reply_text(
-            f'{ce(E_PIN_DOT, "👇")} <b>Direct Sync Link:</b>',
-            reply_markup=pending_kb,
-            parse_mode="HTML",
-        )
-        return
-
-    # Admin replying with Btn1/Btn2/Btn3 for Broadcast 3
-    if user and user.id == ADMIN_USER_ID and ("btn1:" in text.lower() or "btn2:" in text.lower()):
-        draft_id, draft = get_pending_draft()
-        if draft:
-            parsed = parse_custom_buttons_input(text)
-            if len(parsed) < 2:
-                await update.message.reply_text(
-                    f'{ce(E_WARN_TRIANGLE, "⚠️")} <b>Kam se kam 2 buttons dein:</b>\n<code>Btn1: 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐂𝐇𝐀𝐍𝐍𝐄𝐋 | {CHANNEL_LINK} | green\nBtn2: 𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑 | {ADMIN_USERNAME} | red</code>',
-                    parse_mode="HTML"
-                )
-                return
-            draft["buttons"] = parsed
-            save_pending_draft(draft_id, draft)
-            preview_kb = build_markup_from_buttons_spec(parsed)
-            summary = "\n".join(f'• <b>{b["label"]}</b> ({b["style"]}) ➔ {html.escape(b["url"])}' for b in parsed)
-            ctrl_kb = InlineKeyboardMarkup([
-                [btn("𝐂𝐎𝐍𝐅𝐈𝐑𝐌 & 𝐒𝐄𝐍𝐃", "success", E_CHECK_GREEN, callback_data=f"bcast3_send:{draft_id}")],
-                [btn("𝐂𝐀𝐍𝐂𝐄𝐋", "danger", E_BTN_DEL_CROSS, callback_data=f"bcast3_cancel:{draft_id}")],
-            ])
-            await update.message.reply_text(
-                f'{ce(E_FOUR_STARS, "✨")} <b>Preview Ready ({len(parsed)} Buttons):</b>\n{summary}',
-                reply_markup=preview_kb, parse_mode="HTML", disable_web_page_preview=True
-            )
-            await update.message.reply_text(f'{ce(E_PIN_DOT, "👇")} <b>Confirm to broadcast:</b>', reply_markup=ctrl_kb, parse_mode="HTML")
-            return
-
     if text.isdigit() and len(text) >= 5:
         await receive_trader_id_handler(update, context)
 
@@ -2391,70 +1731,16 @@ async def global_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
 async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    user = query.from_user
-    if user:
-        save_user_permanent(user, "interaction")
+    if query.from_user:
+        save_user_permanent(query.from_user, "interaction")
 
     chat_id = query.message.chat.id
     message_id = query.message.message_id
     data = query.data
     user_display = get_user_display_name(update)
 
-    if data == "dismiss_join_notice":
-        if user:
-            await clear_pending_join_message(context, user.id, fallback_message_id=message_id)
-        else:
-            try:
-                await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
-            except Exception:
-                pass
-        return
-
-    if data and data.startswith("bcast3_send:"):
-        if not user or user.id != ADMIN_USER_ID:
-            return
-        draft_id = data.split(":", 1)[1]
-        _, draft = get_pending_draft(draft_id)
-        if not draft:
-            await context.bot.edit_message_text("Draft expired/missing.", chat_id=chat_id, message_id=message_id)
-            return
-        kb = build_markup_from_buttons_spec(draft.get("buttons", []))
-        channel_title = draft.get("channel_title") or "𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓 𝐏𝐎𝐒𝐓𝐈𝐍𝐆𝐒"
-        res = await deliver_to_users(
-            context,
-            from_chat_id=int(draft["from_chat_id"]),
-            message_id=int(draft["message_id"]),
-            fallback_text=draft.get("text_or_caption") if not draft.get("is_sticker") else None,
-            reply_markup=None if draft.get("is_sticker") else kb,
-            photo_file_id=draft.get("photo_file_id"),
-            sticker_file_id=draft.get("sticker_file_id") if draft.get("is_sticker") else None,
-            plain_text=draft.get("plain_text") if not draft.get("is_sticker") else None,
-        )
-        get_next_count(CHANNEL_POST_COUNTER_KEY)
-        delete_pending_draft(draft_id)
-        await context.bot.edit_message_text(
-            build_broadcast_report_text(channel_title, res),
-            chat_id=chat_id, message_id=message_id, parse_mode="HTML"
-        )
-        return
-
-    if data and data.startswith("bcast3_cancel:"):
-        if not user or user.id != ADMIN_USER_ID:
-            return
-        draft_id = data.split(":", 1)[1]
-        delete_pending_draft(draft_id)
-        await context.bot.edit_message_text(f'{ce(E_BTN_DEL_CROSS, "❌")} <b>Draft</b> <code>{draft_id}</code> <b>cancelled.</b>', chat_id=chat_id, message_id=message_id, parse_mode="HTML")
-        return
-
-    if data == "my_profile":
-        await context.bot.edit_message_text(
-            build_my_profile_text(user),
-            chat_id=chat_id, message_id=message_id, reply_markup=my_profile_keyboard(), parse_mode="HTML"
-        )
-        return
-
     if data == "admin_refresh_stats":
-        if not user or user.id != ADMIN_USER_ID:
+        if not query.from_user or query.from_user.id != ADMIN_USER_ID:
             return
         st = get_full_activity_stats()
         stats_text = build_stats_message(st)
@@ -2470,20 +1756,15 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             pass
 
     elif data == "pending_open_dashboard":
-        if user:
-            await clear_pending_join_message(context, user.id, fallback_message_id=message_id)
-        else:
-            try:
-                await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
-            except Exception as e:
-                logging.error(f"Delete pending message error: {e}")
+        try:
+            await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
+        except Exception as e:
+            logging.error(f"Delete pending message error: {e}")
 
         welcome_text = build_welcome_message(user_display)
         await context.bot.send_message(chat_id=chat_id, text=welcome_text, reply_markup=main_menu_keyboard(), parse_mode="HTML", disable_web_page_preview=True)
 
     elif data == "otc_live":
-        if user:
-            increment_user_signal_usage(user.id, "otc")
         loading_msg = await context.bot.send_message(
             chat_id=chat_id,
             text=f'{ce(E_SWIRL_BLUE, "🔄")} 𝐀𝐧𝐚𝐥𝐲𝐳𝐢𝐧𝐠 𝐎𝐓𝐂 𝐌𝐚𝐫𝐤𝐞𝐭 𝐓𝐫𝐞𝐧𝐝𝐬 & 𝐏𝐫𝐢𝐜𝐞 𝐀𝐜𝐭𝐢𝐨𝐧... <b>Please Wait</b> {ce(E_STOPWATCH, "⏱")}',
@@ -2520,13 +1801,11 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐋𝐎𝐒𝐒 (𝐎𝐓𝐌)", "danger", E_WARN_TRIANGLE, callback_data="signal_loss"),
             ],
             [btn("𝐆𝐄𝐍𝐄𝐑𝐀𝐓𝐄 𝐍𝐄𝐖 𝐒𝐈𝐆𝐍𝐀𝐋", "primary", E_LIGHTNING, callback_data="otc_live")],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
         ])
         await context.bot.send_message(chat_id=chat_id, text=resp_text, reply_markup=kb, parse_mode="HTML")
 
     elif data == "analysis_signals":
-        if user:
-            increment_user_signal_usage(user.id, "live")
         loading_msg = await context.bot.send_message(
             chat_id=chat_id,
             text=f'{ce(E_SWIRL_BLUE, "🔄")} 𝐀𝐧𝐚𝐥𝐲𝐳𝐢𝐧𝐠 𝐎𝐓𝐂 𝐌𝐚𝐫𝐤𝐞𝐭 𝐓𝐫𝐞𝐧𝐝𝐬 & 𝐏𝐫𝐢𝐜𝐞 𝐀𝐜𝐭𝐢𝐨𝐧... <b>Please Wait</b> {ce(E_STOPWATCH, "⏱")}',
@@ -2561,13 +1840,11 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐋𝐎𝐒𝐒 (𝐎𝐓𝐌)", "danger", E_WARN_TRIANGLE, callback_data="signal_loss"),
             ],
             [btn("𝐆𝐄𝐍𝐄𝐑𝐀𝐓𝐄 𝐍𝐄𝐖 𝐒𝐈𝐆𝐍𝐀𝐋", "primary", E_LIGHTNING, callback_data="analysis_signals")],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
         ])
         await context.bot.send_message(chat_id=chat_id, text=resp_text, reply_markup=kb, parse_mode="HTML")
 
     elif data == "future_signals":
-        if user:
-            increment_user_signal_usage(user.id, "future")
         loading_msg = await context.bot.send_message(
             chat_id=chat_id,
             text=f'{ce(E_SWIRL_BLUE, "🔄")} 𝐀𝐧𝐚𝐥𝐲𝐳𝐢𝐧𝐠 𝐎𝐓𝐂 𝐌𝐚𝐫𝐤𝐞𝐭 𝐓𝐫𝐞𝐧𝐝𝐬 & 𝐏𝐫𝐢𝐜𝐞 𝐀𝐜𝐭𝐢𝐨𝐧... <b>Please Wait</b> {ce(E_STOPWATCH, "⏱")}',
@@ -2608,7 +1885,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
         )
         kb = InlineKeyboardMarkup([
             [btn("𝐑𝐄𝐅𝐑𝐄𝐒𝐇 𝐒𝐂𝐇𝐄𝐃𝐔𝐋𝐄", "primary", E_LIGHTNING, callback_data="future_signals")],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
         ])
         await context.bot.send_message(chat_id=chat_id, text=resp_text, reply_markup=kb, parse_mode="HTML")
 
@@ -2625,7 +1902,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐃𝐀𝐈𝐋𝐘 𝟑-𝐒𝐓𝐄𝐏 𝐂𝐎𝐌𝐏𝐎𝐔𝐍𝐃𝐈𝐍𝐆", "success", E_BTN_COMPOUND_BOLT, callback_data="daily_compounding"),
                 btn("$𝟑𝟎 𝐓𝐎 $𝟓𝟎𝟎 𝐓𝐎𝐔𝐑𝐍𝐀𝐌𝐄𝐍𝐓", "primary", E_MEDAL_RIBBON, callback_data="tour_challenge"),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2657,7 +1934,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
         kb = InlineKeyboardMarkup([
             [btn(toggle_btn_label, toggle_btn_style, toggle_btn_ico, callback_data="toggle_session_alerts")],
             [btn("𝐌.𝐊 𝐃𝐀𝐈𝐋𝐘 𝐒𝐄𝐒𝐒𝐈𝐎𝐍𝐒 𝐓𝐈𝐌𝐈𝐍𝐆𝐒", "primary", E_BTN_SESSION_CAL, callback_data="session_timings")],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2685,7 +1962,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐏𝐀𝐘𝐌𝐄𝐍𝐓", "primary", E_MEDAL_RIBBON, url=ADMIN_USERNAME),
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2705,7 +1982,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
         )
         kb = InlineKeyboardMarkup([
             [btn("𝐓𝐑𝐀𝐃𝐈𝐍𝐆 𝐆𝐔𝐈𝐃𝐀𝐍𝐂𝐄", "primary", E_MIC_STAGE, callback_data="trading_guidance")],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2729,7 +2006,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
             [btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐅𝐎𝐑 𝐏𝐄𝐑𝐒𝐎𝐍𝐀𝐋 𝐒𝐄𝐒𝐒𝐈𝐎𝐍", "primary", E_CHAT_BUBBLE, url=ADMIN_USERNAME)],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2752,7 +2029,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"),
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2775,7 +2052,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"),
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2800,7 +2077,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "success", E_CHECK_GREEN, callback_data="verify_id_vip"),
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2820,7 +2097,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
                 btn("𝐕𝐈𝐏 𝐉𝐎𝐈𝐍𝐈𝐍𝐆", "success", E_DIAMOND, callback_data="vip_joining"),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2846,7 +2123,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "success", E_CHECK_GREEN, callback_data="verify_id_vip"),
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2877,7 +2154,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_compound"),
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2908,7 +2185,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_tournament"),
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2940,7 +2217,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
                 btn("𝐉𝐎𝐈𝐍 𝐂𝐇𝐀𝐍𝐍𝐄𝐋", "primary", E_TARGET_RING, url=CHANNEL_LINK),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2963,7 +2240,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
             [btn("𝐇𝐎𝐖 𝐓𝐎 𝐉𝐎𝐈𝐍 𝐕𝐈𝐏", "primary", E_DIAMOND, callback_data="vip_joining")],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -2985,7 +2262,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_choose"),
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -3015,7 +2292,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐀𝐍𝐀𝐋𝐘𝐒𝐈𝐒", "success", E_FOUR_STARS, callback_data="analysis_signals"),
                 btn("𝐅𝐔𝐓𝐔𝐑𝐄", "primary", E_STOPWATCH, callback_data="future_signals"),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -3036,7 +2313,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
                 btn("𝐕𝐄𝐑𝐈𝐅𝐘 𝐓𝐑𝐀𝐃𝐄𝐑 𝐈𝐃", "primary", E_CHECK_GREEN, callback_data="verify_id_tournament"),
                 btn("𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐎𝐖𝐍𝐄𝐑", "danger", E_CROWN, url=ADMIN_USERNAME),
             ],
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
         ])
         await context.bot.edit_message_text(resp_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -3057,7 +2334,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'<b>Thank you for helping us track signal accuracy and improve community performance.</b>'
         )
         kb = InlineKeyboardMarkup([
-            [btn("𝐁𝐀𝐂𝐊 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
+            [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home_delete")],
         ])
         await context.bot.edit_message_text(feedback_text, chat_id=chat_id, message_id=message_id, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
 
@@ -3086,8 +2363,6 @@ class handler(BaseHTTPRequestHandler):
                 application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, global_text_handler))
                 application.add_handler(ChatJoinRequestHandler(handle_join_request))
                 application.add_handler(CommandHandler("start", start_command))
-                application.add_handler(CommandHandler("profile", profile_command))
-                application.add_handler(CommandHandler("reset_blocked", reset_blocked_command))
                 application.add_handler(CommandHandler("set_hook", set_hook_command))
                 application.add_handler(CommandHandler("channel", channel_command))
                 application.add_handler(CommandHandler("signals", signals_command))
@@ -3111,7 +2386,6 @@ class handler(BaseHTTPRequestHandler):
                 )
 
                 async with application:
-                    await sync_menu_commands(application)
                     await application.process_update(
                         Update.de_json(json_data, application.bot)
                     )
@@ -3130,5 +2404,4 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-type', 'text/plain')
         self.end_headers()
-
         self.wfile.write(f"{BOT_NAME} Data Log Bot is active on Vercel!".encode('utf-8'))
