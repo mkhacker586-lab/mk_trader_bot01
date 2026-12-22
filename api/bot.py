@@ -7,9 +7,15 @@ import html
 import random
 import re
 import urllib.request
-import urllib.parse
 from http.server import BaseHTTPRequestHandler
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import (
+    Update,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    ReplyKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardRemove,
+)
 from telegram.ext import (
     Application,
     ContextTypes,
@@ -76,6 +82,8 @@ VERIFY_CHANNEL_ID = _env_int("VERIFY_CHANNEL_ID", -1003873965542)
 BROADCAST_CHANNEL_ID = _env_int("BROADCAST_CHANNEL_ID", -1003770321016)
 
 CHANNEL_LINK = "https://t.me/+Tn5svHBaxFpiMzc8"
+BOT_1_START = "https://t.me/MK_TRADER01_BOT?start=join_sync"
+BOT_2_START = "https://t.me/MK_TRADER_OFFICIAL_BOT?start=join_sync"
 QUOTEX_LINK = "https://broker-qx.pro/?lid=2428520"
 ADMIN_USERNAME = "https://t.me/MK_TRADER586"
 ADMIN_USER_ID = _env_int("ADMIN_USER_ID", 7588675873)
@@ -193,6 +201,8 @@ ALERTS_OPT_OUT_KEY = f"{BOT_KEY_PREFIX}:alerts_off_users"
 VERIFIED_USERS_HASH_KEY = f"{BOT_KEY_PREFIX}:verified_traders"
 CHANNEL_POST_COUNTER_KEY = f"{BOT_KEY_PREFIX}:channel_posts_sent"
 PROCESSED_POSTS_SET_KEY = f"{BOT_KEY_PREFIX}:processed_channel_posts"
+PENDING_JOIN_MSG_HASH_KEY = f"{BOT_KEY_PREFIX}:pending_join_msgs"
+PENDING_DOCK_MSG_HASH_KEY = f"{BOT_KEY_PREFIX}:pending_dock_msgs"
 
 JOIN_COUNTER_FILE = f"/tmp/join_counter_{BOT_KEY_PREFIX}.txt"
 START_COUNTER_FILE = f"/tmp/start_counter_{BOT_KEY_PREFIX}.txt"
@@ -202,6 +212,8 @@ LOSS_COUNTER_FILE = f"/tmp/loss_counter_{BOT_KEY_PREFIX}.txt"
 ALERTS_OFF_FILE = f"/tmp/alerts_off_{BOT_KEY_PREFIX}.json"
 VERIFIED_USERS_FILE = f"/tmp/verified_traders_{BOT_KEY_PREFIX}.json"
 PERIOD_COUNTS_FILE = f"/tmp/period_counts_{BOT_KEY_PREFIX}.json"
+PENDING_JOIN_FILE = f"/tmp/pending_join_{BOT_KEY_PREFIX}.json"
+PENDING_DOCK_FILE = f"/tmp/pending_dock_{BOT_KEY_PREFIX}.json"
 
 OTC_ASSETS = [
     "USD/PHP (OTC)",
@@ -319,6 +331,91 @@ def btn(text: str, style: str = "primary", emoji_id: str = None, url: str = None
     if url:
         return InlineKeyboardButton(text, url=url, api_kwargs=kwargs)
     return InlineKeyboardButton(text, callback_data=callback_data, api_kwargs=kwargs)
+
+
+def cbtn(text: str, style: str, emoji_id: str, url: str) -> InlineKeyboardButton:
+    return InlineKeyboardButton(
+        text,
+        url=url,
+        api_kwargs={"style": style, "icon_custom_emoji_id": str(emoji_id)},
+    )
+
+
+pending_kb = InlineKeyboardMarkup([
+    [cbtn("𝐒𝐓𝐀𝐑𝐓 𝐌.𝐊 𝐓𝐑𝐀𝐃𝐄𝐑 𝐁𝐎𝐓", "success", E_ROCKET_BLAST, BOT_1_START)],
+    [cbtn("𝐒𝐓𝐀𝐑𝐓 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓", "primary", E_CROWN, BOT_2_START)],
+    [cbtn("𝐉𝐎𝐈𝐍 𝐂𝐇𝐀𝐍𝐍𝐄𝐋", "danger", E_DIAMOND, CHANNEL_LINK)],
+])
+
+
+def _read_local_msg_map(file_path: str) -> dict:
+    try:
+        if os.path.exists(file_path):
+            with open(file_path, "r") as f:
+                raw = f.read().strip()
+                if raw:
+                    return json.loads(raw)
+    except Exception:
+        pass
+    return {}
+
+
+def _write_local_msg_map(file_path: str, data: dict):
+    try:
+        with open(file_path, "w") as f:
+            f.write(json.dumps(data))
+    except Exception:
+        pass
+
+
+def save_pending_join_message_id(user_id: int, message_id: int):
+    uid_str = str(int(user_id))
+    mid_str = str(int(message_id))
+    d = _read_local_msg_map(PENDING_JOIN_FILE)
+    d[uid_str] = mid_str
+    _write_local_msg_map(PENDING_JOIN_FILE, d)
+    if redis_enabled():
+        redis_cmd(["HSET", PENDING_JOIN_MSG_HASH_KEY, uid_str, mid_str])
+
+
+def save_pending_dock_message_id(user_id: int, message_id: int):
+    uid_str = str(int(user_id))
+    mid_str = str(int(message_id))
+    d = _read_local_msg_map(PENDING_DOCK_FILE)
+    d[uid_str] = mid_str
+    _write_local_msg_map(PENDING_DOCK_FILE, d)
+    if redis_enabled():
+        redis_cmd(["HSET", PENDING_DOCK_MSG_HASH_KEY, uid_str, mid_str])
+
+
+def pop_pending_message_ids(user_id: int) -> list:
+    uid_str = str(int(user_id))
+    msg_ids = []
+
+    for hash_key, file_path in [
+        (PENDING_JOIN_MSG_HASH_KEY, PENDING_JOIN_FILE),
+        (PENDING_DOCK_MSG_HASH_KEY, PENDING_DOCK_FILE),
+    ]:
+        val = None
+        if redis_enabled():
+            val = redis_cmd(["HGET", hash_key, uid_str])
+            redis_cmd(["HDEL", hash_key, uid_str])
+        d = _read_local_msg_map(file_path)
+        local_val = d.pop(uid_str, None)
+        _write_local_msg_map(file_path, d)
+        chosen = val if val is not None else local_val
+        if chosen is not None and str(chosen).isdigit():
+            msg_ids.append(int(chosen))
+
+    return msg_ids
+
+
+async def clear_pending_join_message(context: ContextTypes.DEFAULT_TYPE, user_id: int):
+    for mid in pop_pending_message_ids(user_id):
+        try:
+            await context.bot.delete_message(chat_id=user_id, message_id=mid)
+        except Exception:
+            pass
 
 
 def _key_to_redis_and_file(key_or_file: str):
@@ -608,10 +705,6 @@ def save_user_permanent(user, source_tag: str = "interaction"):
             cmds.append(["HSET", USERS_META_HASH_KEY, str(uid), meta_obj])
 
         redis_pipeline(cmds)
-
-
-def save_user_id(user_id: int):
-    save_user_permanent(user_id, "interaction")
 
 
 def get_all_users() -> set:
@@ -1033,19 +1126,19 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
     dm_ico = ce(E_DIAMOND, "💎")
 
     pending_msg = (
-    f'{ce(E_LIGHTNING_RED, "⚡")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐑𝐎𝐅𝐈𝐓 𝐁𝐎𝐎𝐒𝐓 — 𝐕𝐈𝐏 𝐎𝐏𝐄𝐍 {ce(E_LIGHTNING_RED, "⚡")}\n\n'
-    f'{ce(E_CHAT_BUBBLE, "💬")} 𝐋𝐞𝐭’𝐬 𝐆𝐨, {safe_user}!\n'
-    f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 — 𝐒𝐦𝐚𝐥𝐥 𝐒𝐭𝐚𝐫𝐭, 𝐁𝐢𝐠 𝐏𝐮𝐬𝐡 {ce(E_HEART_RED, "❤️")}\n\n'
-    f'{ce(E_FIRE, "🔥")} 𝐈𝐍𝐒𝐈𝐃𝐄 𝐕𝐈𝐏:\n'
-    f'{ce(E_CHECK_GREEN, "✅")} 𝟏𝟎 𝐅𝐫𝐞𝐞 𝐐𝐮𝐨𝐭𝐞𝐱 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐓𝐨 𝐊𝐢𝐜𝐤 𝐎𝐟𝐟 {ce(E_SHOOTING_STAR, "🌟")}\n'
-    f'{ce(E_FOUR_STARS, "✨")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐫𝐨𝐟𝐢𝐭 𝐏𝐮𝐬𝐡 & 𝐍𝐨𝐧-𝐒𝐭𝐨𝐩 𝐒𝐮𝐫𝐞𝐬𝐡𝐨𝐭𝐬 {dm_ico}\n'
-    f'{ce(E_SHIELD_BLUE, "🛡️")} 𝐒𝐦𝐚𝐫𝐭 𝐑𝐢𝐬𝐤 𝐂𝐨𝐧𝐭𝐫𝐨𝐥 & 𝐐𝐮𝐢𝐜𝐤 𝐑𝐞𝐜𝐨𝐯𝐞𝐫𝐲 {ce(E_FOUR_STARS, "✨")}\n'
-    f'{ce(E_MEDAL_RIBBON, "🏅")} 𝐋𝐢𝐯𝐞 𝐕𝐈𝐏 𝐒𝐞𝐬𝐬𝐢𝐨𝐧𝐬 & 𝐂𝐥𝐞𝐚𝐧 𝐄𝐧𝐭𝐫𝐢𝐞𝐬 {ce(E_TARGET_RING, "🎯")}\n\n'
-    f'{ce(E_SIREN_RED, "🚨")} 𝐒𝐩𝐨𝐭𝐬 𝐀𝐫𝐞 𝐂𝐥𝐨𝐬𝐢𝐧𝐠 — 𝐉𝐨𝐢𝐧 & 𝐏𝐢𝐧 𝐁𝐞𝐟𝐨𝐫𝐞 𝐍𝐞𝐱𝐭 𝐖𝐚𝐯𝐞! {ce(E_LIGHTNING, "⚡")}\n\n'
-    f'{ce(E_LINK_CHAIN, "🔗")} 𝐉𝐎𝐈𝐍 𝐇𝐄𝐑𝐄:\n'
-    f'{CHANNEL_LINK}\n\n'
-    f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 | 𝐄𝐋𝐈𝐓𝐄 𝐙𝐎𝐍𝐄 {ce(E_LIGHTNING, "⚡")}'
-)
+        f'{ce(E_LIGHTNING_RED, "⚡")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐑𝐎𝐅𝐈𝐓 𝐁𝐎𝐎𝐒𝐓 — 𝐕𝐈𝐏 𝐎𝐏𝐄𝐍 {ce(E_LIGHTNING_RED, "⚡")}\n\n'
+        f'{ce(E_CHAT_BUBBLE, "💬")} 𝐋𝐞𝐭’𝐬 𝐆𝐨, {safe_user}!\n'
+        f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 — 𝐒𝐦𝐚𝐥𝐥 𝐒𝐭𝐚𝐫𝐭, 𝐁𝐢𝐠 𝐏𝐮𝐬𝐡 {ce(E_HEART_RED, "❤️")}\n\n'
+        f'{ce(E_FIRE, "🔥")} 𝐈𝐍𝐒𝐈𝐃𝐄 𝐕𝐈𝐏:\n'
+        f'{ce(E_CHECK_GREEN, "✅")} 𝟏𝟎 𝐅𝐫𝐞𝐞 𝐐𝐮𝐨𝐭𝐞𝐱 𝐒𝐢𝐠𝐧𝐚𝐥𝐬 𝐓𝐨 𝐊𝐢𝐜𝐤 𝐎𝐟𝐟 {ce(E_SHOOTING_STAR, "🌟")}\n'
+        f'{ce(E_FOUR_STARS, "✨")} 𝟏𝟎,𝟎𝟎𝟎% 𝐏𝐫𝐨𝐟𝐢𝐭 𝐏𝐮𝐬𝐡 & 𝐍𝐨𝐧-𝐒𝐭𝐨𝐩 𝐒𝐮𝐫𝐞𝐬𝐡𝐨𝐭𝐬 {dm_ico}\n'
+        f'{ce(E_SHIELD_BLUE, "🛡️")} 𝐒𝐦𝐚𝐫𝐭 𝐑𝐢𝐬𝐤 𝐂𝐨𝐧𝐭𝐫𝐨𝐥 & 𝐐𝐮𝐢𝐜𝐤 𝐑𝐞𝐜𝐨𝐯𝐞𝐫𝐲 {ce(E_FOUR_STARS, "✨")}\n'
+        f'{ce(E_MEDAL_RIBBON, "🏅")} 𝐋𝐢𝐯𝐞 𝐕𝐈𝐏 𝐒𝐞𝐬𝐬𝐢𝐨𝐧𝐬 & 𝐂𝐥𝐞𝐚𝐧 𝐄𝐧𝐭𝐫𝐢𝐞𝐬 {ce(E_TARGET_RING, "🎯")}\n\n'
+        f'{ce(E_SIREN_RED, "🚨")} 𝐒𝐩𝐨𝐭𝐬 𝐀𝐫𝐞 𝐂𝐥𝐨𝐬𝐢𝐧𝐠 — 𝐉𝐨𝐢𝐧 & 𝐏𝐢𝐧 𝐁𝐞𝐟𝐨𝐫𝐞 𝐍𝐞𝐱𝐭 𝐖𝐚𝐯𝐞! {ce(E_LIGHTNING, "⚡")}\n\n'
+        f'{ce(E_LINK_CHAIN, "🔗")} 𝐉𝐎𝐈𝐍 𝐇𝐄𝐑𝐄:\n'
+        f'{CHANNEL_LINK}\n\n'
+        f'{ce(E_CROWN, "👑")} 𝐌.𝐊 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐕𝐈𝐏 | 𝐄𝐋𝐈𝐓𝐄 𝐙𝐎𝐍𝐄 {ce(E_LIGHTNING, "⚡")}'
+    )
 
     kb = InlineKeyboardMarkup([
         [btn("𝙹𝙾𝙸𝙽 𝙼.𝙺 𝙿𝚁𝙴𝙼𝙸𝚄𝙼 𝚅𝙸𝙿 𝙲𝙷𝙰𝙽𝙽𝙴𝙻", "danger", E_DIAMOND, url=CHANNEL_LINK)],
@@ -1054,7 +1147,7 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     try:
         if PHOTO_URL:
-            await context.bot.send_photo(
+            sent = await context.bot.send_photo(
                 chat_id=user.id,
                 photo=PHOTO_URL,
                 caption=pending_msg,
@@ -1062,20 +1155,42 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
                 parse_mode="HTML"
             )
         else:
-            await context.bot.send_message(
+            sent = await context.bot.send_message(
                 chat_id=user.id,
                 text=pending_msg,
                 reply_markup=kb,
                 parse_mode="HTML",
                 disable_web_page_preview=True
             )
+        save_pending_join_message_id(user.id, sent.message_id)
     except Exception as e:
         logging.error(f"Join request message error: {e}")
 
+    reply_kb = ReplyKeyboardMarkup(
+        [[KeyboardButton(
+            "𝐋𝐀𝐔𝐍𝐂𝐇 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓",
+            api_kwargs={"style": "primary", "icon_custom_emoji_id": str(E_BTN_AI_ROCKET)},
+        )]],
+        resize_keyboard=True,
+        one_time_keyboard=True,
+    )
+    try:
+        dock_sent = await context.bot.send_message(
+            chat_id=user.id,
+            text=f'{ce(E_PIN_DOT, "👇")} <b>Tap below to launch official bot:</b>',
+            reply_markup=reply_kb,
+            parse_mode="HTML",
+        )
+        save_pending_dock_message_id(user.id, dock_sent.message_id)
+    except Exception as e:
+        logging.error(f"Reply keyboard send error for {user.id}: {e}")
+
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user:
-        save_user_permanent(update.effective_user, "start")
+    user = update.effective_user
+    if user:
+        save_user_permanent(user, "start")
+        await clear_pending_join_message(context, user.id)
     context.user_data.pop("awaiting_trader_id", None)
     await send_data_to_log_channel(update, context, "Bot /start Command")
     user_display = get_user_display_name(update)
@@ -1221,7 +1336,7 @@ async def calc_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f'{ce(E_CROWN, "👑")} {html.escape(str(BOT_NAME))} {ce(E_CROWN, "👑")}\n\n'
         f'{ce(E_DOLLAR_GREEN, "💲")} 𝐂𝐔𝐒𝐓𝐎𝐌 𝐂𝐎𝐌𝐏𝐎𝐔𝐍𝐃𝐈𝐍𝐆 𝐂𝐀𝐋𝐂𝐔𝐋𝐀𝐓𝐎𝐑 {ce(E_DOLLAR_GREEN, "💲")}\n\n'
         + format_compounding_breakdown(base_amt, payout)
-        + f'\n\n<i>(Tip: Use <code>/calc 30 85</code> for $30 base at 85% payout)</i>'
+        + '\n\n<i>(Tip: Use <code>/calc 30 85</code> for $30 base at 85% payout)</i>'
     )
     kb = InlineKeyboardMarkup([
         [btn("𝐌𝐀𝐈𝐍 𝐌𝐄𝐍𝐔", "primary", E_FOUR_STARS, callback_data="back_home")],
@@ -1721,9 +1836,26 @@ async def receive_trader_id_handler(update: Update, context: ContextTypes.DEFAUL
 async def global_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not update.message.text:
         return
-    if update.effective_user:
-        save_user_permanent(update.effective_user, "interaction")
+    user = update.effective_user
+    if user:
+        save_user_permanent(user, "interaction")
     text = update.message.text.strip()
+
+    if "𝐋𝐀𝐔𝐍𝐂𝐇 𝐎𝐅𝐅𝐈𝐂𝐈𝐀𝐋 𝐁𝐎𝐓" in text or "LAUNCH OFFICIAL BOT" in text.upper():
+        if user:
+            await clear_pending_join_message(context, user.id)
+        await update.message.reply_text(
+            f'{ce(E_BTN_AI_ROCKET, "🚀")} <b>Official Bot Link Ready:</b>\n<code>{BOT_1_START}</code>',
+            reply_markup=ReplyKeyboardRemove(),
+            parse_mode="HTML",
+        )
+        await update.message.reply_text(
+            f'{ce(E_PIN_DOT, "👇")} <b>Tap to launch:</b>',
+            reply_markup=pending_kb,
+            parse_mode="HTML",
+        )
+        return
+
     if text.isdigit() and len(text) >= 5:
         await receive_trader_id_handler(update, context)
 
@@ -1756,6 +1888,8 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             pass
 
     elif data == "pending_open_dashboard":
+        if query.from_user:
+            await clear_pending_join_message(context, query.from_user.id)
         try:
             await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
         except Exception as e:
@@ -1895,7 +2029,7 @@ async def button_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             f'{ce(E_DOLLAR_GREEN, "💲")} 𝟑-𝐒𝐓𝐄𝐏 𝐂𝐎𝐌𝐏𝐎𝐔𝐍𝐃𝐈𝐍𝐆 & $𝟑𝟎 ➔ $𝟓𝟎𝟎 𝐏𝐋𝐀𝐍 {ce(E_DOLLAR_GREEN, "💲")}\n\n'
             f'{ce(E_FOUR_STARS, "✨")} <b>Disciplined capital scaling guide for serious traders:</b>\n\n'
             + format_compounding_breakdown(10.0, 85.0)
-            + f'\n\n<i>(Custom Amount: Send <code>/calc 30 85</code> anytime)</i>'
+            + '\n\n<i>(Custom Amount: Send <code>/calc 30 85</code> anytime)</i>'
         )
         kb = InlineKeyboardMarkup([
             [
